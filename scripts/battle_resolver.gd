@@ -87,8 +87,6 @@ func resolve_battle(army_a: Dictionary, army_b: Dictionary, terrain: String, see
 		_after_morale(side_b, tick)
 		_decay(side_a)
 		_decay(side_b)
-		_arm_durations(side_a)
-		_arm_durations(side_b)
 		_mark_rout(side_a)
 		_mark_rout(side_b)
 		var decision = _decide(tick, side_a, side_b)
@@ -97,6 +95,9 @@ func resolve_battle(army_a: Dictionary, army_b: Dictionary, terrain: String, see
 			reason = str(decision["reason"])
 			_on_objective_events(decision, tick, side_a, side_b)
 			_pursuit_if_rout(winner, side_a, side_b)
+			# Duration effects start on the following ticks, not on this tick's pursuit.
+			_arm_durations(side_a)
+			_arm_durations(side_b)
 			_closing(winner, reason, tick, side_a, side_b)
 			_lost_messengers(side_a, side_b)
 			if log_on:
@@ -105,6 +106,8 @@ func resolve_battle(army_a: Dictionary, army_b: Dictionary, terrain: String, see
 			break
 		_consider_send(side_a, side_b, tick)
 		_consider_send(side_b, side_a, tick)
+		_arm_durations(side_a)
+		_arm_durations(side_b)
 		if log_on:
 			ticks.append(_tick_record(tick, side_a, side_b))
 	if not ended:
