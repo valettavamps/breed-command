@@ -292,6 +292,44 @@ func _wisdom_after(officer: Dictionary, outcome: String, win_mult: float) -> flo
 	return next
 
 
+func empty_training_day() -> Dictionary:
+	return {"clicks": 0, "by_officer": {}}
+
+
+func train_click(officer: Dictionary, skill_id: String, day: Dictionary) -> Dictionary:
+	# One click adds gain_per_click × aptitude × band × training_mult.
+	# The gain stays fractional (§4's example is +1.9). floor(x+0.5) is the
+	# round used when a formula says round, not on this running total.
+	var limits: Dictionary = _d.parsed["skills"]["training"]
+	var account_cap := int(limits["clicks_per_day_account"])
+	var officer_cap := int(limits["clicks_per_day_per_officer"])
+	var kept_officer: Dictionary = officer.duplicate(true)
+	var kept_day: Dictionary = day.duplicate(true)
+	var oid := str(officer.get("id", ""))
+	var used := int(day.get("clicks", 0))
+	var mine := int((day.get("by_officer", {}) as Dictionary).get(oid, 0))
+	if not _d.parsed["skills"]["skills"].has(skill_id):
+		return {"ok": false, "reason": "unknown_skill", "officer": kept_officer, "day": kept_day}
+	if used >= account_cap:
+		return {"ok": false, "reason": "daily_account_cap", "officer": kept_officer, "day": kept_day}
+	if mine >= officer_cap:
+		return {"ok": false, "reason": "daily_officer_cap", "officer": kept_officer, "day": kept_day}
+	var out: Dictionary = officer.duplicate(true)
+	var now := float(out["skills"][skill_id])
+	var add := float(limits["gain_per_click"]) * _aptitude(out, skill_id) * _band(now) * _trait_mult(out, "training_mult")
+	var nxt := now + add
+	var cap := float(_d.parsed["skills"]["hard_cap"])
+	if nxt > cap:
+		nxt = cap
+	out["skills"][skill_id] = nxt
+	var next_day: Dictionary = day.duplicate(true)
+	if not (next_day.get("by_officer") is Dictionary):
+		next_day["by_officer"] = {}
+	next_day["clicks"] = used + 1
+	next_day["by_officer"][oid] = mine + 1
+	return {"ok": true, "reason": "", "officer": out, "day": next_day, "gain": add}
+
+
 func _practice(officer: Dictionary, fielded: Array) -> void:
 	var practice: Dictionary = _d.parsed["skills"]["battle_practice"]
 	var wanted := {}

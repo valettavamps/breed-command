@@ -582,6 +582,8 @@ func _one_check(suite: String):
 		return _run_clk()
 	if suite == "P1":
 		return _run_p1()
+	if suite == "P2":
+		return _run_p2()
 	if suite == "P3":
 		return _run_p3()
 	if suite == "P4":
@@ -1586,7 +1588,7 @@ func _day_of(iso: String) -> int:
 
 
 func _build_progress() -> Array:
-	return [_run_p1(), _run_p3(), _run_p4(), _run_p5(), _run_order()]
+	return [_run_p1(), _run_p2(), _run_p3(), _run_p4(), _run_p5(), _run_order()]
 
 
 func _p_text(check_id: String) -> String:
@@ -1618,6 +1620,114 @@ func _run_p1() -> Dictionary:
 	var wisdom := float(officer["wisdom"])
 	var ok := wisdom >= lo and wisdom <= hi and under
 	return _pack("P1", "wisdom_after_battles", wisdom, {"min": lo, "max": hi, "cap": cap}, ok, 1, {"intelligence": intel, "battles": battles, "cap": cap})
+
+
+func _run_p2() -> Dictionary:
+	var text := str(plan["rows"]["P2"]["setup"])
+	var level := int(Tables._numbers(text)[0])
+	var target := int(Tables._after_word(text, "skill"))
+	var band: Array = Tables._ranges(text)
+	var lo := int(band[0]["lo"])
+	var hi := int(band[0]["hi"])
+	var officer: Dictionary = officers.officer_with_intelligence("p2", level)
+	for id in data.innate_ids:
+		officer["attrs"][id] = level
+	officer = _reskill(officer)
+	var skill_id := str(data.skill_ids[0])
+	var day: Dictionary = officers.empty_training_day()
+	var clicks := 0
+	while float(officer["skills"][skill_id]) < float(target) and clicks <= hi:
+		var step: Dictionary = officers.train_click(officer, skill_id, day)
+		if not bool(step["ok"]) and str(step["reason"]) == "daily_officer_cap":
+			day = officers.empty_training_day()
+			continue
+		if not bool(step["ok"]):
+			break
+		officer = step["officer"]
+		day = step["day"]
+		clicks += 1
+	var caps: Dictionary = _training_caps()
+	var ok := clicks >= lo and clicks <= hi and float(officer["skills"][skill_id]) >= float(target) and bool(caps["pass"])
+	return _pack("P2", "clicks_to_skill", clicks, {"min": lo, "max": hi, "skill": target}, ok, 1, {"skill": skill_id, "reached": float(officer["skills"][skill_id]), "caps": caps})
+
+
+func _reskill(officer: Dictionary) -> Dictionary:
+	# Rebuild starting skills from the attributes just written. Same formula as a new officer.
+	var fresh: Dictionary = officers.officer_with_intelligence(officer["id"], int(officer["attrs"]["intelligence"]))
+	fresh["attrs"] = officer["attrs"].duplicate(true)
+	for id in data.skill_ids:
+		var row: Dictionary = data.parsed["skills"]["skills"][id]
+		var raw: float = officers._starting_skill(officer["attrs"], row)
+		var rounded: int = officers.round_half(raw)
+		var start_min := int(data.parsed["skills"]["starting_value"]["min"])
+		if rounded < start_min:
+			rounded = start_min
+		fresh["skills"][id] = rounded
+	fresh["wisdom"] = float(officer["attrs"]["intelligence"]) * float(data.parsed["attributes"]["wisdom"]["start_mult_of_intelligence"])
+	return fresh
+
+
+func _training_caps() -> Dictionary:
+	var limits: Dictionary = data.parsed["skills"]["training"]
+	var account_cap := int(limits["clicks_per_day_account"])
+	var officer_cap := int(limits["clicks_per_day_per_officer"])
+	var skill_id := str(data.skill_ids[0])
+	var day: Dictionary = officers.empty_training_day()
+	var account_refused := false
+	var account_reason := ""
+	var unchanged := true
+	for n in account_cap + 1:
+		var who: Dictionary = officers.officer_with_intelligence("day-%s" % str(n), int(data.parsed["attributes"]["innate"]["new_officer"]["mean"]))
+		var before := float(who["skills"][skill_id])
+		var step: Dictionary = officers.train_click(who, skill_id, day)
+		if n < account_cap:
+			if not bool(step["ok"]):
+				return {"pass": false, "account": false, "officer": false}
+			day = step["day"]
+		else:
+			account_refused = not bool(step["ok"])
+			account_reason = str(step["reason"])
+			unchanged = float(step["officer"]["skills"][skill_id]) == before and int(step["day"]["clicks"]) == account_cap
+	var one: Dictionary = officers.officer_with_intelligence("one", int(data.parsed["attributes"]["innate"]["new_officer"]["mean"]))
+	var solo: Dictionary = officers.empty_training_day()
+	var officer_refused := false
+	var officer_reason := ""
+	var solo_same := true
+	for n in officer_cap + 1:
+		var before := float(one["skills"][skill_id])
+		var clicks_before := int(solo.get("clicks", 0))
+		var step: Dictionary = officers.train_click(one, skill_id, solo)
+		if n < officer_cap:
+			if not bool(step["ok"]):
+				return {"pass": false, "account": account_refused, "officer": false}
+			one = step["officer"]
+			solo = step["day"]
+		else:
+			officer_refused = not bool(step["ok"])
+			officer_reason = str(step["reason"])
+			solo_same = float(step["officer"]["skills"][skill_id]) == before and int(step["day"]["clicks"]) == clicks_before
+	var faster := ""
+	var slower := ""
+	for id in data.trait_by_id.keys():
+		var effect: Dictionary = data.trait_by_id[id].get("effect", {})
+		if not effect.has("training_mult"):
+			continue
+		if float(effect["training_mult"]) > 1.0:
+			faster = str(id)
+		elif float(effect["training_mult"]) < 1.0:
+			slower = str(id)
+	var plain: Dictionary = officers.officer_with_intelligence("plain", int(data.parsed["attributes"]["innate"]["new_officer"]["mean"]))
+	var up: Dictionary = plain.duplicate(true)
+	var down: Dictionary = plain.duplicate(true)
+	up["traits"][str(data.trait_by_id[faster]["kind"])] = faster
+	down["traits"][str(data.trait_by_id[slower]["kind"])] = slower
+	var fresh: Dictionary = officers.empty_training_day()
+	var gain_plain := float(officers.train_click(plain, skill_id, fresh)["gain"])
+	var gain_up := float(officers.train_click(up, skill_id, fresh)["gain"])
+	var gain_down := float(officers.train_click(down, skill_id, fresh)["gain"])
+	var traits_ok := gain_up > gain_plain and gain_down < gain_plain
+	var passed := account_refused and unchanged and officer_refused and solo_same and traits_ok and account_reason == "daily_account_cap" and officer_reason == "daily_officer_cap"
+	return {"pass": passed, "account_reason": account_reason, "officer_reason": officer_reason, "account_unchanged": unchanged, "officer_unchanged": solo_same, "traits": traits_ok}
 
 
 func _run_p3() -> Dictionary:
