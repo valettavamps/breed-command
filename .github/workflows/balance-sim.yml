@@ -73,6 +73,11 @@ jobs:
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac6 --master-seed 20261122'
 
+      - name: Progress P1 P3 P4 P5
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite progress --master-seed 20261122'
+
       - name: AC9
         if: ${{ !cancelled() }}
         shell: bash
