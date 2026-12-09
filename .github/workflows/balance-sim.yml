@@ -78,6 +78,11 @@ jobs:
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite progress --master-seed 20261122'
 
+      - name: Breeding R1-R7 R9
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite breeding --master-seed 20261122'
+
       - name: AC9
         if: ${{ !cancelled() }}
         shell: bash

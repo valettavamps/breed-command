@@ -18,6 +18,20 @@ func round_half(x: float) -> int:
 	return int(floor(x + _d.half))
 
 
+func unit_gauss(rng: RandomNumberGenerator) -> float:
+	return _gauss(rng)
+
+
+func roll_normal(rng: RandomNumberGenerator, spec: Dictionary) -> int:
+	return _roll_normal(rng, spec)
+
+
+func finish_bred(officer_id, attrs: Dictionary, hidden: Dictionary, generation: int) -> Dictionary:
+	var officer: Dictionary = _assemble(officer_id, attrs, hidden)
+	officer["generation"] = generation
+	return officer
+
+
 func new_officer(seed: int, officer_id) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -159,6 +173,10 @@ func after_ranked_battle(officer: Dictionary, battle_result: Dictionary, seed: i
 
 func after_battle(officer: Dictionary, battle_result: Dictionary, seed: int, mode: String) -> Dictionary:
 	var out: Dictionary = officer.duplicate(true)
+	if bool(officer.get("ghost", false)):
+		out["_trace"] = [{"step": 0, "skipped": "ghost"}]
+		out["seed2"] = 0
+		return out
 	if mode != "ranked":
 		out["_trace"] = [{"step": 0, "skipped": mode}]
 		out["seed2"] = 0
@@ -305,6 +323,8 @@ func train_click(officer: Dictionary, skill_id: String, day: Dictionary) -> Dict
 	var officer_cap := int(limits["clicks_per_day_per_officer"])
 	var kept_officer: Dictionary = officer.duplicate(true)
 	var kept_day: Dictionary = day.duplicate(true)
+	if bool(officer.get("ghost", false)):
+		return {"ok": false, "reason": "ghost", "officer": kept_officer, "day": kept_day}
 	var oid := str(officer.get("id", ""))
 	var used := int(day.get("clicks", 0))
 	var mine := int((day.get("by_officer", {}) as Dictionary).get(oid, 0))

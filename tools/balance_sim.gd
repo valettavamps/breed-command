@@ -14,10 +14,13 @@ const Civil = preload("res://scripts/civil_time.gd")
 const PortableMath = preload("res://scripts/portable_math.gd")
 const Tables = preload("res://tools/spec_tables.gd")
 const OfficerRecord = preload("res://scripts/officer_record.gd")
+const Breeding = preload("res://scripts/breeding.gd")
+const BreedSuite = preload("res://tools/breed_suite.gd")
 
 var data
 var resolver
 var officers
+var breeding
 var master := 20261122
 var smoke := false
 var sha := ""
@@ -62,6 +65,7 @@ func _main() -> int:
 		return 1
 	resolver = ResolverScript.new(data)
 	officers = OfficerRecord.new(data)
+	breeding = Breeding.new(data, officers)
 	budget = int(data.rank_budget["major"])
 	stat_lo = float(data.parsed["attributes"]["innate"]["min"])
 	stat_hi = float(data.parsed["attributes"]["innate"]["hard_cap"])
@@ -85,6 +89,8 @@ func _main() -> int:
 		return _finish("AC9", [_run_ac9()])
 	if suite == "progress":
 		return _finish("progress", _build_progress())
+	if suite == "breeding":
+		return _finish("breeding", BreedSuite.new(self).build())
 	if suite == "all":
 		var checks: Array = []
 		checks.append_array(_build_ac1())
@@ -592,6 +598,8 @@ func _one_check(suite: String):
 		return _run_p5()
 	if suite == "ORDER":
 		return _run_order()
+	if suite == "R1" or suite == "R2" or suite == "R3" or suite == "R4" or suite == "R4b" or suite == "R5" or suite == "R6" or suite == "R7" or suite == "R9" or suite == "R10" or suite == "LIMITS":
+		return BreedSuite.new(self).call("run_%s" % suite.to_lower())
 	return null
 
 
