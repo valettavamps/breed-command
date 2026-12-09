@@ -2,7 +2,7 @@
 
 Ranked by importance, one decision per section. Every decision below was made by the captain on 2026-11-22; the spec and the JSON use exactly these answers.
 
-**Status (2026-12-08): spec v1.5, FROZEN** (Piece A: two trait changes, D15). D1-D14 are all decided by the captain and unchanged. There are no open decisions. There are no open questions. Deferred ideas are listed at the end.
+**Status (2026-12-09): spec v1.5.1, FROZEN** (Piece A: two trait changes, D15; v1.5.1 sets High Ground Instinct to ×0.90, chosen by the captain on Dec 9, 2026; JSON version fields stay 1.5). D1-D14 are all decided by the captain and unchanged. There are no open decisions. There are no open questions. Deferred ideas are listed at the end.
 
 ---
 
@@ -148,7 +148,7 @@ New accounts start with **3 Lieutenants** from the normal new-officer rules (att
 ## D15. Hesitant and High Ground Instinct (Military Historian's notes)  **APPROVED 2026-12-08 (captain: "Yes, start Piece A.")**
 
 - **Hesitant:** drop the messenger delay (+1 tick); the army's first advance is 2 ticks late (the missed opening); auto-reserves still +2 ticks late; no pursuit after winning (flavour only, pursuit never changes the result). Data: `traits.json → weaknesses[hesitant].effect` = `{first_advance_delay_add: 2, auto_reserve_delay_add: 2, pursuit_mult: 0}`. Prototype B14 (official, 25% infantry reserves): 47.7% → 46.6% ±0.7 (band 43-49).
-- **High Ground Instinct:** replace the bigger general Hill bonus (×1.5 on the bonus part) with the reverse slope: on Hill, this side takes ×0.80 damage from enemy cannon. Data: `traits.json → strengths[high_ground].effect` = `{cannon_damage_taken_mult_on_terrain: {hill: 0.80}}`. Prototype B14 (official, all terrains): 52.0% → 53.5% ±0.7 (band 51-57). The ×1.2 leftover Hill bonus fallback was not needed.
+- **High Ground Instinct:** replace the bigger general Hill bonus (×1.5 on the bonus part) with the reverse slope: on Hill, this side takes ×0.90 damage from enemy cannon (**v1.5.1: the captain chose ×0.90, 10% less, on Dec 9, 2026**; v1.5 had ×0.80, which won 63.4% of Hill battles). Data: `traits.json → strengths[high_ground].effect` = `{cannon_damage_taken_mult_on_terrain: {hill: 0.90}}`. Prototype B14 at ×0.90: official (all terrains) 52.1% ±0.7; Hill only 56.5-57.2% ±0.7 (band 51-57). The ×1.2 leftover Hill bonus fallback was not needed.
 - **B14:** official setup unchanged; one info-only mixed-reserve row added (sim-plan B14-info).
 - Engine: three new trait effect types, a small engine change for Lead Dev in milestone 2 (spec §6.4).
 

@@ -1,8 +1,15 @@
 # Line of Command: V1 Systems Design Spec
 
-Status: **v1.5, FROZEN, 2026-12-08.** v1.4 plus Piece A of milestone 2: the two approved trait changes (Hesitant, High Ground Instinct; `decisions.md` D15, approved by the captain on Dec 8, 2026). A numeric diff of v1.4 → v1.5 finds 5 changed values in `traits.json` (listed in the changelog); every other JSON file changes only its `version` field. No other balance number changed, and every captain decision D1-D14 is unchanged. Data version `1.5` in every JSON file. Author: Systems Designer. Audience: Lead Dev (builds it in Godot) and the captain (John).
+Status: **v1.5.1, FROZEN, 2026-12-09.** v1.5 plus one number: High Ground Instinct's enemy-cannon damage on Hill goes from ×0.80 to **×0.90**, chosen by the captain on Dec 9, 2026 (`decisions.md` D15). The JSON `version` fields stay `1.5`; v1.5.1 is a changelog label only. No other number changed, and every captain decision D1-D14 is unchanged. Author: Systems Designer. Audience: Lead Dev (builds it in Godot) and the captain (John).
 
 ## Changelog
+
+**v1.5.1 (2026-12-09): High Ground Instinct ×0.80 → ×0.90. FROZEN.** The captain chose 10% less enemy cannon damage on Hill ("Go with 10% less cannon damage for High Ground Instinct.", Dec 9, 2026). With ×0.80 the trait won 63.4% of battles fought on Hill, close to a much stronger officer's edge. One JSON value changed: `traits.json → strengths[high_ground].effect.cannon_damage_taken_mult_on_terrain.hill` 0.8 → **0.9**. The JSON `version` fields stay `1.5`. Prototype estimates, not proof (20k battles per run, 95% interval shown; `prototype/sd5.py`):
+
+| B14, High Ground Instinct | v1.5 (×0.80) | v1.5.1 (×0.90) | Band |
+|---|---|---|---|
+| Official setup (all terrains) | 53.5% ±0.7 | **52.1% ±0.7** and 51.9% ±0.7 (two seeds) | 51-57: in band |
+| Hill only (reported) | 63.4% ±0.7 | **56.5% ±0.7** and 57.2% ±0.7 (two seeds) | 51-57: in band on the point estimates; the 57.2% run's interval reaches 57.9% |
 
 **v1.5 (2026-12-08): Piece A, the two approved trait changes. FROZEN.** Prototype estimates, not proof (20k battles per run, 95% interval shown; `prototype/sd5.py` → `prototype/sd5_traits.txt`).
 
@@ -192,7 +199,7 @@ Example: both parents show Iron Nerve (dominant), but both secretly carry Forest
 | eagle_eye | Eagle Eye | R | infantry and cannon fire ×1.05 |
 | born_in_the_saddle | Born in the Saddle | D | cavalry melee ×1.10 |
 | forest_fox | Forest Fox | R | Forest penalties ×0.5 (penalty part halved) |
-| high_ground | High Ground Instinct | D | on Hill, this side takes ×0.80 damage from enemy cannon (reverse slope, §6.4) |
+| high_ground | High Ground Instinct | D | on Hill, this side takes ×0.90 damage from enemy cannon (reverse slope, §6.4; v1.5.1, was ×0.80 in v1.5) |
 | river_warden | River Warden | R | River Crossing penalties ×0.5 |
 | drillmaster | Drillmaster | D | infantry melee ×1.08 |
 | gunners_instinct | Gunner's Instinct | R | cannon fire ×1.08 |
@@ -242,7 +249,7 @@ Example: both parents show Iron Nerve (dominant), but both secretly carry Forest
 
 - **`first_advance_delay_add: n`** (Hesitant, n = 2): on ticks 1 to n, this side's advance in the movement step (§15.3 step 2) is 0, whatever its stance, formation or terrain. From tick n + 1 it advances normally. It delays the army's own advance only; it does not touch messengers or the enemy.
 - **`pursuit_mult: m`** (Hesitant, m = 0): when this side wins, its pursuit casualties (§15.3 step 5) are multiplied by m. Pursuit has `affects_result: false`, so this changes only the log, troop counts and narration (e.g. "he let the beaten enemy go").
-- **`cannon_damage_taken_mult_on_terrain: {terrain: m}`** (High Ground Instinct, `{hill: 0.80}`): when the battle terrain is listed, every point of strength damage dealt to this side by enemy cannon (fire or canister) is multiplied by m, before the targeting split and before rounding to troops lost. Other enemy units are unaffected. Because the reduced cannon damage also feeds the cannon share of morale loss (§15.3 step 4), morale loss from the guns falls a little too.
+- **`cannon_damage_taken_mult_on_terrain: {terrain: m}`** (High Ground Instinct, `{hill: 0.90}`; v1.5 had 0.80): when the battle terrain is listed, every point of strength damage dealt to this side by enemy cannon (fire or canister) is multiplied by m, before the targeting split and before rounding to troops lost. Other enemy units are unaffected. Because the reduced cannon damage also feeds the cannon share of morale loss (§15.3 step 4), morale loss from the guns falls a little too.
 
 "Penalty part" means a multiplier m < 1 becomes `1 − (1 − m) × scale`. "Bonus part" means m > 1 becomes `1 + (m − 1) × scale`. Trait scales multiply with the Adaptability scale.
 Prototype (v1.4, 20k battles each, an officer with the trait vs the same officer without it): a single visible battle strength wins 51.5-56.6% and a single weakness 45.2-48.5% (Hesitant measured with 25% infantry reserves); non-battle traits 49.4-50.5%. Hidden traits 47.1-53.2%, each revealed in 25-46% of battles (Lion's Heart 53.2% / 25%, Cool Under Fire 52.3% / 46%, Second Wind 52.5% / 26%, Panic-Prone 47.2% / 46%, Rash 47.4% / 35%, Lucky 51.6% / 35%, Shaken by Guns 47.1% / 46%).
@@ -544,7 +551,7 @@ Example: 5 inf, 1 cav and 2 cannon give S = 500 + 140 + 300 = 940. Start morale 
          × variance (uniform 0.75-1.25, one roll per side per tick)
          × 1.10 if a messenger reserve bonus is active
          × [fire only] scenario defender fire_mult (1.15) when the scenario defender fires
-         × [firing unit is cannon] target's trait cannon_damage_taken_mult_on_terrain[terrain] (v1.5 High Ground Instinct on Hill: 0.80; §6.4)
+         × [firing unit is cannon] target's trait cannon_damage_taken_mult_on_terrain[terrain] (High Ground Instinct on Hill: 0.90 in v1.5.1, 0.80 in v1.5; §6.4)
    strengthDamage = dmg × enemy damage_taken (formation × stance × Aggression × traits × scenario walls damage_taken_mult if the target is the scenario defender)
    ```
    Split it across enemy front types by the targeting weights (§9). Troops lost = `min(alive, round(strengthDamage_type / toughness))`.

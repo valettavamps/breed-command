@@ -87,7 +87,7 @@
       "dominance": "dominant",
       "effect": {
         "cannon_damage_taken_mult_on_terrain": {
-          "hill": 0.8
+          "hill": 0.9
         }
       },
       "description": "Shelters his line behind the crest."
