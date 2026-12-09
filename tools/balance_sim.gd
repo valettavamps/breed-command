@@ -13,9 +13,11 @@ const GameClock = preload("res://scripts/game_clock.gd")
 const Civil = preload("res://scripts/civil_time.gd")
 const PortableMath = preload("res://scripts/portable_math.gd")
 const Tables = preload("res://tools/spec_tables.gd")
+const OfficerRecord = preload("res://scripts/officer_record.gd")
 
 var data
 var resolver
+var officers
 var master := 20261122
 var smoke := false
 var sha := ""
@@ -59,6 +61,7 @@ func _main() -> int:
 		push_error("data load failed")
 		return 1
 	resolver = ResolverScript.new(data)
+	officers = OfficerRecord.new(data)
 	budget = int(data.rank_budget["major"])
 	stat_lo = float(data.parsed["attributes"]["innate"]["min"])
 	stat_hi = float(data.parsed["attributes"]["innate"]["hard_cap"])
@@ -80,6 +83,8 @@ func _main() -> int:
 		return _finish("ac6", [_run_e7()])
 	if suite == "AC9" or suite == "ac9":
 		return _finish("AC9", [_run_ac9()])
+	if suite == "progress":
+		return _finish("progress", _build_progress())
 	if suite == "all":
 		var checks: Array = []
 		checks.append_array(_build_ac1())
@@ -575,6 +580,16 @@ func _one_check(suite: String):
 		return _run_literals()
 	if suite == "CLK":
 		return _run_clk()
+	if suite == "P1":
+		return _run_p1()
+	if suite == "P3":
+		return _run_p3()
+	if suite == "P4":
+		return _run_p4()
+	if suite == "P5":
+		return _run_p5()
+	if suite == "ORDER":
+		return _run_order()
 	return null
 
 
@@ -1568,3 +1583,248 @@ func _day_of(iso: String) -> int:
 	var unix := Civil.unix_from_iso(iso)
 	clock.set_synced(unix, unix)
 	return clock.day_index()
+
+
+func _build_progress() -> Array:
+	return [_run_p1(), _run_p3(), _run_p4(), _run_p5(), _run_order()]
+
+
+func _p_text(check_id: String) -> String:
+	var row: Dictionary = plan["rows"][check_id]
+	return str(row["question"]) + " " + str(row["setup"]) + " " + str(row["threshold"])
+
+
+func _run_p1() -> Dictionary:
+	# The published 50% curve alternates loss, win, loss, win. That is 15 of each
+	# in 30 battles, and it is what the prototype reports as 56.6.
+	var text := str(plan["rows"]["P1"]["setup"])
+	var intel := int(Tables._after_word(text, "INT"))
+	var at := text.find("battles")
+	var before: Array = Tables._numbers(text.substr(0, at))
+	var battles := int(before[before.size() - 1])
+	var band: Array = Tables._ranges(text)
+	var lo := float(band[0]["lo"])
+	var hi := float(band[0]["hi"])
+	var officer: Dictionary = officers.officer_with_intelligence("p1", intel)
+	var cap: float = officers.wisdom_cap(intel)
+	var under := true
+	for i in battles:
+		var outcome := "win"
+		if int(i) % _two() == 0:
+			outcome = "loss"
+		officer = officers.after_ranked_battle(officer, {"outcome": outcome, "units_fielded": []}, HashUtil.hash32(master, "P1", i))
+		if float(officer["wisdom"]) > cap:
+			under = false
+	var wisdom := float(officer["wisdom"])
+	var ok := wisdom >= lo and wisdom <= hi and under
+	return _pack("P1", "wisdom_after_battles", wisdom, {"min": lo, "max": hi, "cap": cap}, ok, 1, {"intelligence": intel, "battles": battles, "cap": cap})
+
+
+func _run_p3() -> Dictionary:
+	var text := str(plan["rows"]["P3"]["setup"])
+	var ranges: Array = Tables._ranges(text)
+	var med_lo := float(ranges[0]["lo"])
+	var med_hi := float(ranges[0]["hi"])
+	var p90_max := float(ranges[1]["value"])
+	var rate := Tables._percent_in(str(plan["rows"]["P3"]["question"]))
+	var per_day := int(data.parsed["economy"]["daily_limits"]["ranked_battles_per_officer_per_day"])
+	var n := _nh()
+	var days: Array = []
+	var cap_day := 0
+	for rank in data.parsed["ranks"]["ranks"]:
+		var req = rank["promote_to_next"]
+		if req is Dictionary and int(req["battles"]) > cap_day:
+			cap_day = int(req["battles"])
+	for i in _each(n):
+		if int(i) % _nc() == 0:
+			print("P3 ", i)
+		var made: Dictionary = officers.new_officer(HashUtil.hash32(master, "P3", int(i)), i)
+		var wins := RandomNumberGenerator.new()
+		wins.seed = HashUtil.hash32(master, "P3win", int(i))
+		var day := 0
+		var battle_i := 0
+		while str(made["rank_id"]) != _general_id() and day < cap_day:
+			day += 1
+			for _k in per_day:
+				var outcome := "loss"
+				if wins.randf() < rate:
+					outcome = "win"
+				made = officers.after_ranked_battle(made, {"outcome": outcome, "units_fielded": []}, HashUtil.hash32(master, "P3b", battle_i))
+				battle_i += 1
+				if str(made["rank_id"]) == _general_id():
+					break
+		days.append(day)
+	var med := _median(days)
+	var p90 := _percentile(days, _p_number(text))
+	var ok := med >= med_lo and med <= med_hi and p90 <= p90_max
+	return _pack("P3", "days_to_general", {"median": med, "p90": p90}, {"median": [med_lo, med_hi], "p90_max": p90_max}, ok, _span(n), {"per_day": per_day, "median": med, "p90": p90})
+
+
+func _general_id() -> String:
+	var ranks: Array = data.parsed["ranks"]["ranks"]
+	return str(ranks[ranks.size() - 1]["id"])
+
+
+func _p_number(text: String) -> float:
+	var at := text.find("p")
+	while at >= 0:
+		var rest := text.substr(at + 1)
+		if rest.length() > 0 and "0123456789".find(rest.substr(0, 1)) >= 0:
+			return float(Tables._numbers(rest)[0])
+		at = text.find("p", at + 1)
+	return float("100")
+
+
+func _median(xs: Array) -> float:
+	var s: Array = xs.duplicate()
+	s.sort()
+	var n := s.size()
+	var mid := n >> 1
+	if n % _two() == 1:
+		return float(s[mid])
+	return (float(s[mid - 1]) + float(s[mid])) / float(_two())
+
+
+func _percentile(xs: Array, pct: float) -> float:
+	var s: Array = xs.duplicate()
+	s.sort()
+	var n := s.size()
+	var idx := int(pct / float("100") * float(n - 1))
+	if idx < 0:
+		idx = 0
+	if idx >= n:
+		idx = n - 1
+	return float(s[idx])
+
+
+func _run_p4() -> Dictionary:
+	var text := str(plan["rows"]["P4"]["setup"])
+	var tol := 0.0
+	for row in Tables._ranges(text):
+		if bool(row["pm"]):
+			tol = float(row["value"])
+	var soft := int(data.parsed["attributes"]["innate"]["soft_cap"])
+	var center := 0.0
+	for row in data.parsed["attributes"]["innate"]["battle_growth"]["chance_by_current_value"]:
+		if int(row["below"]) == soft:
+			center = float(row["chance"])
+	var n := _nh()
+	var gained := 0.0
+	for i in _each(n):
+		var officer: Dictionary = officers.new_officer(HashUtil.hash32(master, "P4", int(i)), i)
+		var before := 0
+		for id in data.innate_ids:
+			before += int(officer["attrs"][id])
+		officer = officers.after_ranked_battle(officer, {"outcome": "win", "units_fielded": []}, HashUtil.hash32(master, "P4b", int(i)))
+		var after := 0
+		for id in data.innate_ids:
+			after += int(officer["attrs"][id])
+		gained += float(after - before)
+	var mean := gained / float(_span(n))
+	var ok: bool = abs(mean - center) <= tol
+	return _pack("P4", "attribute_gain_per_battle", mean, {"center": center, "tol": tol}, ok, _span(n))
+
+
+func _run_p5() -> Dictionary:
+	var text := str(plan["rows"]["P5"]["setup"])
+	var nums: Array = Tables._numbers(text)
+	var n_off := int(nums[0])
+	var battles := int(nums[1])
+	var gate := 0.0
+	var share_max := 1.0
+	for row in Tables._ranges(text):
+		if bool(row.get("pm", false)):
+			continue
+		if row["lo"] != null and row["hi"] == null:
+			gate = float(row["value"])
+		if row["hi"] != null and row["lo"] == null:
+			share_max = float(row["value"])
+	var rate := Tables._percent_in(str(plan["rows"]["P1"]["question"]))
+	var high := 0
+	var slots := 0
+	var limit := n_off
+	if smoke:
+		limit = _sized(n_off)
+	if trial_only >= 0:
+		limit = 1
+	for i in limit:
+		if int(i) % _nc() == 0:
+			print("P5 ", i)
+		var officer: Dictionary = officers.new_officer(HashUtil.hash32(master, "P5", i), i)
+		var wins := RandomNumberGenerator.new()
+		wins.seed = HashUtil.hash32(master, "P5win", i)
+		for b in battles:
+			var outcome := "loss"
+			if wins.randf() < rate:
+				outcome = "win"
+			officer = officers.after_ranked_battle(officer, {"outcome": outcome, "units_fielded": []}, HashUtil.hash32(master, "P5b", i * battles + b))
+		for id in data.innate_ids:
+			slots += 1
+			if int(officer["attrs"][id]) >= int(gate):
+				high += 1
+	var share := 0.0
+	if slots > 0:
+		share = float(high) / float(slots)
+	var ok := share <= share_max
+	return _pack("P5", "attributes_at_or_above_gate", share, {"max": share_max, "gate": gate}, ok, limit, {"officers": limit, "battles": battles, "high": high, "slots": slots})
+
+
+func _run_order() -> Dictionary:
+	var ranks: Array = data.parsed["ranks"]["ranks"]
+	var gate_rank: Dictionary = {}
+	var gate_i := 0
+	for i in ranks.size():
+		var req = ranks[i]["promote_to_next"]
+		if req is Dictionary and float(req["wisdom"]) > 0.0:
+			gate_rank = ranks[i]
+			gate_i = i
+			break
+	var req: Dictionary = gate_rank["promote_to_next"]
+	var intel := int(Tables._after_word(str(plan["rows"]["P1"]["setup"]), "INT"))
+	var officer: Dictionary = officers.officer_with_intelligence("order", intel)
+	officer["rank_id"] = str(gate_rank["id"])
+	officer["battles"] = int(req["battles"]) - 1
+	officer["wins"] = int(req["wins"]) - 1
+	officer["wisdom"] = float(req["wisdom"]) - _d_half()
+	var wisdom_before := float(officer["wisdom"])
+	var packed: String = officers.to_json(officer)
+	var restored: Dictionary = officers.from_json(packed)
+	var roundtrip := int(restored["battles"]) == int(officer["battles"]) and str(restored["rank_id"]) == str(officer["rank_id"]) and int(restored["attrs"]["intelligence"]) == intel
+	var caller := RandomNumberGenerator.new()
+	caller.seed = HashUtil.hash32(master, "ORDER", 0)
+	var first := caller.randf()
+	var ranked: Dictionary = officers.after_ranked_battle(officer, {"outcome": "win", "units_fielded": ["infantry"], "reveals": [{"kind": "trait", "id": "iron_nerve", "side": "A"}]}, HashUtil.hash32(master, "ORDER", 1))
+	var second := caller.randf()
+	var fresh := RandomNumberGenerator.new()
+	fresh.seed = HashUtil.hash32(master, "ORDER", 0)
+	var untouched := fresh.randf() == first and fresh.randf() == second
+	var trace: Array = ranked["_trace"]
+	var step1: Dictionary = trace[0]
+	var step2: Dictionary = trace[1]
+	var step5: Dictionary = trace[trace.size() - 1]
+	var saw_wisdom := float(step1["wisdom"]) < float(req["wisdom"]) and float(step2["wisdom"]) >= float(req["wisdom"]) and float(step5["wisdom"]) == float(step2["wisdom"])
+	var promoted := str(step5["rank_id"]) == str(ranks[gate_i + 1]["id"]) and str(step1["rank_id"]) == str(gate_rank["id"])
+	var counted := int(ranked["battles"]) == int(req["battles"]) and int(ranked["wins"]) == int(req["wins"])
+	var revealed := (ranked["reveals"] as Array).size() == 1
+	var skipped: Dictionary = officers.after_battle(officer, {"outcome": "win"}, HashUtil.hash32(master, "ORDER", 1), "skirmish")
+	var replay: Dictionary = officers.after_battle(officer, {"outcome": "win"}, HashUtil.hash32(master, "ORDER", 1), "replay")
+	var quiet := int(skipped["battles"]) == int(officer["battles"]) and float(skipped["wisdom"]) == wisdom_before and str(skipped["rank_id"]) == str(officer["rank_id"])
+	quiet = quiet and int(replay["battles"]) == int(officer["battles"]) and float(replay["wisdom"]) == wisdom_before
+	var wisdom_same := true
+	var attr_moved := false
+	var base_attrs: Dictionary = ranked["attrs"]
+	for k in data.innate_ids.size() + data.skill_ids.size():
+		var alt: Dictionary = officers.after_ranked_battle(officer, {"outcome": "win", "units_fielded": ["infantry"]}, HashUtil.hash32(master, "ORDERalt", k))
+		if float(alt["wisdom"]) != float(ranked["wisdom"]) or int(alt["skills"]["leadership"]) != int(ranked["skills"]["leadership"]):
+			wisdom_same = false
+		for id in data.innate_ids:
+			if int(alt["attrs"][id]) != int(base_attrs[id]):
+				attr_moved = true
+	var again: Dictionary = officers.after_ranked_battle(officer, {"outcome": "win", "units_fielded": ["infantry"], "reveals": [{"kind": "trait", "id": "iron_nerve", "side": "A"}]}, HashUtil.hash32(master, "ORDER", 1))
+	var stable: bool = officers.to_json(officers.pack(again)) == officers.to_json(officers.pack(ranked))
+	var ok: bool = roundtrip and untouched and saw_wisdom and promoted and counted and revealed and quiet and wisdom_same and attr_moved and stable
+	return _pack("ORDER", "after_battle_order", {"promoted": promoted, "seed2_isolated": wisdom_same and attr_moved, "caller_rng": untouched, "roundtrip": roundtrip}, {"steps": trace.size()}, ok, 1, {"trace": trace, "wisdom": float(ranked["wisdom"]), "rank": str(ranked["rank_id"])})
+
+
+func _d_half() -> float:
+	return data.half
