@@ -170,19 +170,32 @@ func _draw_battle(w: float, h: float) -> void:
 	if ticks.is_empty():
 		return
 	var cur: Dictionary = ticks[tick_i]
-	var first: Dictionary = ticks[0]
 	var dist := float(cur.get("distance", 0))
-	var dist0 := float(first.get("distance", dist))
-	var span: float = max(dist0, 0.001)
-	var shift: float = (dist0 - dist) / span * minf(w * 0.18, 220.0)
+	var far := dist
+	for tick in ticks:
+		far = maxf(far, float(tick.get("distance", 0)))
+	# Distance 0 is contact. The gap between the lines is that distance,
+	# scaled so the widest distance in the log sits out by the margins.
+	var bw := 78.0
+	var margin := 120.0
+	var full_gap := w - 2.0 * (margin + bw)
+	if full_gap < 0.0:
+		full_gap = 0.0
+	var gap := 0.0
+	if far > 0.0:
+		gap = dist / far * full_gap
+	var x_blue := (w - gap) * 0.5 - bw
+	var x_red := (w + gap) * 0.5
+	var x_blue_far := (w - full_gap) * 0.5 - bw
+	var x_red_far := (w + full_gap) * 0.5
 	var title := "tick %s / %s    distance %s" % [str(cur.get("t", tick_i + 1)), str(ticks.size()), _num(dist)]
 	draw_string(font, Vector2(24, 36), title, HORIZONTAL_ALIGNMENT_LEFT, w - 48, 22, Color(0.1, 0.1, 0.1))
 	draw_string(font, Vector2(24, 64), str(side_names.get("A", "A")), HORIZONTAL_ALIGNMENT_LEFT, 240, 20, Color(0.12, 0.28, 0.72))
 	var red := str(side_names.get("B", "B"))
 	var red_w := font.get_string_size(red, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	draw_string(font, Vector2(w - 24 - red_w, 64), red, HORIZONTAL_ALIGNMENT_LEFT, red_w + 4, 20, Color(0.7, 0.14, 0.12))
-	_draw_side("A", slots.get("A", []) as Array, 36.0 + shift, 36.0, w, h, Color(0.16, 0.38, 0.82), cur)
-	_draw_side("B", slots.get("B", []) as Array, w - 36.0 - 78.0 - shift, w - 36.0 - 78.0, w, h, Color(0.78, 0.2, 0.16), cur)
+	_draw_side("A", slots.get("A", []) as Array, x_blue, x_blue_far, w, h, Color(0.16, 0.38, 0.82), cur)
+	_draw_side("B", slots.get("B", []) as Array, x_red, x_red_far, w, h, Color(0.78, 0.2, 0.16), cur)
 
 
 func _draw_side(side: String, row: Array, x_now: float, x_then: float, w: float, h: float, color: Color, tick: Dictionary) -> void:
@@ -208,9 +221,9 @@ func _draw_side(side: String, row: Array, x_now: float, x_then: float, w: float,
 		var block := Rect2(x_now, y + 4 + (slot_h - 8.0 - bh), bw, bh)
 		draw_rect(block, color, true)
 		var label := "%s %s" % [unit.substr(0, 3), str(int(round(frac * 100.0)))]
-		var label_x := block.position.x + bw + 6.0
+		var label_x := block.position.x - 52.0
 		if side == "B":
-			label_x = block.position.x - 52.0
+			label_x = block.position.x + bw + 6.0
 		draw_string(font, Vector2(label_x, block.position.y + 14.0), label, HORIZONTAL_ALIGNMENT_LEFT, 48, 14, Color(0.05, 0.05, 0.05))
 
 
