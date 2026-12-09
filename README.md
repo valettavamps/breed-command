@@ -1,6 +1,6 @@
 # Line of Command
 
-Single-player Godot 4 battle kernel for Milestone 1. Balance numbers live only in `data/*.json` (spec v1.4, data version 1.4). Code keys on ids (`tight_wedge`, `cannon`), never on display names.
+Single-player Godot 4 battle kernel. Balance numbers live only in `data/*.json` (spec v1.5, data version 1.5). Code keys on ids (`tight_wedge`, `cannon`), never on display names.
 
 ## Engine
 
@@ -10,11 +10,12 @@ Godot **4.7.2 stable** (`4.7.2.stable.official`).
 godot --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac1 --master-seed 20261122
 godot --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac2 --master-seed 20261122
 godot --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite CLK --master-seed 20261122
+godot --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite AC9 --master-seed 20261123
 ```
 
 Output is `sim_out/<suite>.json`. Each check carries `fixture_id` = `<check id>@20261122@<git SHA>`, plus the measured value, the band, `pass`, and the sha256 of every file in `data/`.
 
-`--suite` accepts `ac1`, `ac2`, `ac6`, `CLK`, `all`, or any implemented check id (`B5`, `B14`, `B15`, `S6`, `E7`, `LITERALS`, and the rest of the battle checks in this tree). `--trial N` runs that trial index only. `--out` writes the suite file (a directory ending in `/` gets `<suite>.json` inside it).
+`--suite` accepts `ac1`, `ac2`, `ac6`, `CLK`, `AC9`, `all`, or any implemented check id (`B5`, `B14`, `B14-info`, `B15`, `S6`, `E7`, `LITERALS`, and the rest of the battle checks in this tree). `--trial N` runs that trial index only. `--out` writes the suite file (a directory ending in `/` gets `<suite>.json` inside it).
 
 `--scope-id`, `--clock`, `--local-clock`, and `--net-state` are parsed in `scripts/launch_flags.gd` and applied to `GameClock`. AC-8-PUBLIC-FLAGS-IGNORED (a public build ignores those four unless a QA-build flag is set) stays deferred to M4. M1 does not gate them.
 
@@ -33,11 +34,19 @@ There is no networking code. A future Steamworks addon, if added, belongs under 
 
 `ac1`: B1, B17, B18, S6, E6, E7, and `LITERALS` (no balance literal in `scripts/` or `tools/`). Officer draws and QA bands are read from sim-plan and the JSON tables.
 
-`ac2`: B2, B2b, B2c, B3, B3b, B4, B4b, B4c, B5, B6, B7, B9, B10, B11, B12, B13, B14, B15, B16, B23.
+`ac2`: B2, B2b, B2c, B3, B3b, B4, B4b, B4c, B5, B6, B7, B9, B10, B11, B12, B13, B14, B14-info, B15, B16, B23. B14-info is reported and is not a pass/fail band.
 
 `CLK`: day boundary, local clock ignored while synced, offline offset kept, day index never rewinds, never-synced offset 0, and the flag parser. Fixture `CLK@20261122@<SHA>`.
 
 `ac6`: scored E7 only. Fixture `E7@20261122@<SHA>`. The loader also asserts the same equality at startup.
+
+`AC9`: one battle, fixture `AC9@20261123@<SHA>`. Seed `hash32(20261123, "AC9", 0)`, terrain `open_field`, no scenario or messenger, the `combined` archetype at the Major budget, Blue at the visible midpoint plus the B2 edge, Red at the visible midpoint, hidden midpoint, no traits. The suite file lists the winner, `inputs_hash`, the full event log, and one slot per company on each side.
+
+The rough viewer is `viewer/battle_viewer.tscn`. It only reads that file. One colored block per slot. Losses of a troop type are spread evenly across that type's blocks. Blocks step inward as `distance` falls and shrink as strength falls. The battle ends on the winner named in the log.
+
+```bash
+godot --path . res://viewer/battle_viewer.tscn -- --log sim_out/AC9.json --shot both --out-dir sim_out/ac9-shots
+```
 
 ```bash
 godot --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac6 --master-seed 20261122
@@ -62,6 +71,7 @@ Where the spec is silent, the Python prototype in the spec folder (not copied in
 - Hidden traits follow `traits.json` and `hidden_trigger_rules` (spec §6.3 and §15.3). Casualty triggers with an optional `value` need that percent of starting strength. Duration effects start on the following ticks. The cannon share of morale loss is `1 − s × (1 − m)`.
 - Scenario modifiers (hold, fire, damage taken, morale loss, formation bias, objective) run only when the `scenario` argument is set. S6 checks that `scenario = null` is byte-identical whether or not `scenarios.json` is loaded, and that passing Hold the Fort changes the log.
 - A visible trait is non-battle for B14 when every effect key is `training_mult` or `wisdom_gain_mult` (Quick Study, Slow Learner, Vain). Hesitant is measured with the infantry reserve fraction named in the B14 row of sim-plan.
+- v1.5 trait effects are read from `traits.json`. `first_advance_delay_add` zeros that side's advance on ticks 1..n. `pursuit_mult` scales the winner's pursuit casualties and does not change the result. `cannon_damage_taken_mult_on_terrain` scales enemy cannon fire and canister on the listed terrain before the targeting split and before rounding, and that reduced damage is what the cannon share of morale loss sees. No trait still uses `messenger_delay_add` or `terrain_bonus_mult`.
 - Archetype armies use `battle.ai_general` shares: floor the point share, floor-divide by cost, leftover points to `infantry`.
 - Officer generation for the harness is the sim-plan §1 sentence: one `randint` plus an independent normal per visible stat, hidden `randint`, no traits unless the check adds one. The numbers are read from that sentence.
 - Setup RNG and battle RNG are separate generators seeded with the same trial seed.
@@ -69,6 +79,6 @@ Where the spec is silent, the Python prototype in the spec folder (not copied in
 - `ln`, `exp`, and `cos` go through `scripts/portable_math.gd`. The series is only arithmetic.
 - Log hashes and `inputs_hash` use `JSON.stringify` with full precision (Grisu2). The default printer calls `log10` and `snprintf`. On the previous SHA that printer, not the battle math, was what made 73 of 1,000 Windows B1 logs differ from Linux and macOS.
 
-## v1.4
+## v1.5
 
-The data files are the Systems Designer's v1.4 tables, copied verbatim. Spec §6.3 and §15.3 describe the hidden-trigger rules the resolver follows. B5, B14, and B15 were retuned in those tables. This tree does not simulate breeding (R), progression (P), the campaign board (C), or the scenario campaign checks other than S6.
+The data files are the Systems Designer's v1.5 tables. Only `traits.json` changed values from v1.4 (Hesitant and High Ground Instinct). The other fourteen files are the v1.4 tables with `version` set to `1.5`. This tree does not simulate breeding (R), progression (P), the campaign board (C), or the scenario campaign checks other than S6.

@@ -4,6 +4,8 @@ Purpose: every balance claim in `spec.md` becomes a numbered check with a pass/f
 
 **v1.4 (2026-11-22, SD-4):** no band changed. Battle-check prototype values below are from the v1.4 re-run (`prototype/run_checks.py` → `prototype/final_checks_v14.txt`, ≥20k battles per check unless shown; the other `prototype/final_*_v14.txt` files hold the breeding, rank, board and scenario re-runs). Checks marked n/a (design), design or to measure are engine-only: the prototype cannot test them.
 
+**v1.5 (2026-12-08, Piece A):** no band changed and the official B14 setup is unchanged. New info-only row **B14-info** (not counted in pass/fail). v1.5 confirmation: B5 pairs, B23 and both forts identical to v1.4 (`prototype/final_b5_b23_v15.txt`, `prototype/final_scenarios_v15.txt`).
+
 ## 1. Harness design (for Lead Dev)
 
 - **Use the real resolver.** The harness calls the production `resolve_battle()` and breeding functions. It never calls a copy. It runs headless: `godot --headless --script res://tools/balance_sim.gd -- --suite all --master-seed 20261122 --out sim_out/`.
@@ -42,7 +44,8 @@ Purpose: every balance claim in `spec.md` becomes a numbered check with a pass/f
 | B11 | Do upsets happen? | weaker side −20 | wins ≥ 35% | 35.6% |
 | B12 | Battle length and draws | random | mean 7-12 ticks; timeouts ≤ 5%; draws ≤ 3% | 8.5 ticks; timeouts 1.7%; draws 0.9% |
 | B13 | Does it hold at every rank? | B2 at budgets 10, 12, 16, 18, 20 | each within ±3 points of the budget-14 value | 62.5% / 62.7% / 64.6% / 65.6% / 66.2% (budget 14: 64.0%) |
-| B14 | Visible trait impact | officer with 1 trait vs the same officer without it; Hesitant is measured with 25% of infantry in reserve (it only acts on reserves); non-battle traits are Quick Study, Slow Learner and Vain | battle strengths 51-57%; battle weaknesses 43-49%; non-battle traits 49-51% | strengths 51.5-56.6% (Steady Under Shot 54.1%, Tactician 51.5%); weaknesses 45.2-48.5% (Stubborn 48.5%, Hesitant 47.7%); non-battle 49.4-50.5% |
+| B14 | Visible trait impact | officer with 1 trait vs the same officer without it; Hesitant is measured with 25% of infantry in reserve (it only acts on reserves); non-battle traits are Quick Study, Slow Learner and Vain | battle strengths 51-57%; battle weaknesses 43-49%; non-battle traits 49-51% | strengths 51.5-56.6% (Steady Under Shot 54.1%, Tactician 51.5%, High Ground Instinct 53.5% ±0.7 in v1.5, all terrains); weaknesses 45.2-48.5% (Stubborn 48.5%, Hesitant 46.6% ±0.7 in v1.5, v1.4 47.7%); non-battle 49.4-50.5% |
+| B14-info | **INFO ONLY, no pass/fail (v1.5):** is Hesitant undersold by an infantry-only reserve? | Hesitant vs none; both sides: junior-officer 10-point budget (Lieutenant), army 5 infantry + 1 cavalry + 1 gun section, the cavalry company and the gun section held in reserve; random terrain and stances; 20k battles | none (reported only) | v1.5: 28.3% ±0.6 (v1.4: 30.0% ±0.6). With half the army in reserve, late reserves cost far more, in both versions |
 | B15 | Hidden trait impact | 1 hidden trait vs none, triggers per `traits.json → hidden_trigger_rules` (spec §6.3) | each 45-56%; reveal rate per battle 10-60% (log) | 47.1-53.2%; reveals 25-46% (Lion's Heart 53.2/25, Cool Under Fire 52.3/46, Second Wind 52.5/26, Panic-Prone 47.2/46, Rash 47.4/35, Lucky 51.6/35, Shaken by Guns 47.1/46) |
 | B16 | Hidden attribute range | Aggression / Temperament / Inspiration 80 vs 20 | each 44-56% | Aggression 44.9%, Temperament 51.3%, Inspiration 53.2% |
 | B17 | Is narration complete? | 10k logs | every event type has ≥ 1 template; no unfilled `{placeholder}` | to measure |
