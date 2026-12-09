@@ -1,8 +1,29 @@
 # Line of Command: V1 Systems Design Spec
 
-Status: **v1.4, 2026-11-22.** v1.3 plus the SD-4 balance fixes for Lead Dev's M1 run (QA B5, B14, B15; see the changelog). A numeric diff of v1.3 → v1.4 finds 20 changed values (all listed in the changelog); no captain decision changed. **D2 is unchanged** (counters stay ×1.07 / ×0.94): the B5 fix is a formation-profile value, so the Column > Pincer ×1.10 / ×0.91 proposal is no longer needed to pass B5 (numbers for the captain in `decisions.md` D2). Every captain decision (D1-D14) is locked; there are no open decisions. Data version `1.4` in every JSON file. Author: Systems Designer. Audience: Lead Dev (builds it in Godot) and the captain (John).
+Status: **v1.5.1, FROZEN, 2026-12-09.** v1.5 plus one number: High Ground Instinct's enemy-cannon damage on Hill goes from ×0.80 to **×0.90**, chosen by the captain on Dec 9, 2026 (`decisions.md` D15). The JSON `version` fields stay `1.5`; v1.5.1 is a changelog label only. No other number changed, and every captain decision D1-D14 is unchanged. Author: Systems Designer. Audience: Lead Dev (builds it in Godot) and the captain (John).
 
 ## Changelog
+
+**v1.5.1 (2026-12-09): High Ground Instinct ×0.80 → ×0.90. FROZEN.** The captain chose 10% less enemy cannon damage on Hill ("Go with 10% less cannon damage for High Ground Instinct.", Dec 9, 2026). With ×0.80 the trait won 63.4% of battles fought on Hill, close to a much stronger officer's edge. One JSON value changed: `traits.json → strengths[high_ground].effect.cannon_damage_taken_mult_on_terrain.hill` 0.8 → **0.9**. The JSON `version` fields stay `1.5`. Prototype estimates, not proof (20k battles per run, 95% interval shown; `prototype/sd5.py`):
+
+| B14, High Ground Instinct | v1.5 (×0.80) | v1.5.1 (×0.90) | Band |
+|---|---|---|---|
+| Official setup (all terrains) | 53.5% ±0.7 | **52.1% ±0.7** and 51.9% ±0.7 (two seeds) | 51-57: in band |
+| Hill only (reported) | 63.4% ±0.7 | **56.5% ±0.7** and 57.2% ±0.7 (two seeds) | 51-57: in band on the point estimates; the 57.2% run's interval reaches 57.9% |
+
+**v1.5 (2026-12-08): Piece A, the two approved trait changes. FROZEN.** Prototype estimates, not proof (20k battles per run, 95% interval shown; `prototype/sd5.py` → `prototype/sd5_traits.txt`).
+
+| Trait | JSON key | v1.4 | v1.5 | B14 win rate, before → after (prototype) |
+|---|---|---|---|---|
+| Hesitant | `traits.json → weaknesses[hesitant].effect` | `messenger_delay_add: 1`, `auto_reserve_delay_add: 2` | **`first_advance_delay_add: 2`**, `auto_reserve_delay_add: 2`, **`pursuit_mult: 0`** | official setup (25% infantry reserve): 47.7% ±0.7 → **46.6% ±0.7** (band 43-49) |
+| High Ground Instinct | `traits.json → strengths[high_ground].effect` | `terrain_bonus_mult: {hill: 1.5}` | **`cannon_damage_taken_mult_on_terrain: {hill: 0.80}`** | official setup (all terrains): 52.0% ±0.7 → **53.5% ±0.7** (band 51-57); Hill only: 56.1% ±0.7 → **63.4% ±0.7** |
+
+- **Why:** Military Historian's notes. Hesitant: the slowness belongs to the general, not the rider, so the messenger delay is dropped; historically hesitation showed as a late first attack and no pursuit. High Ground Instinct: Wellington's reverse slope (troops sheltered behind the crest from enemy cannon) replaces a bigger general Hill bonus.
+- **Three new trait effect types** (engine semantics in §6.4): `first_advance_delay_add`, `pursuit_mult`, `cannon_damage_taken_mult_on_terrain`. The keys `messenger_delay_add` and `terrain_bonus_mult` are no longer used by any trait in v1.5.
+- **High Ground fallback not used:** the ×1.2 leftover Hill bonus was only for the case where the trait can't reach 51%. It reached 53.5%.
+- **B14 info-only row (sim-plan):** Hesitant with a small mixed reserve (1 cavalry company + 1 gun section, both in reserve, junior 10-point budget): 30.0% ±0.6 in v1.4 → **28.3% ±0.6** in v1.5. No pass/fail.
+- **Confirmation:** with trait-free officers, the v1.5 prototype resolver gives results identical to v1.4 on 3,000 random battles (incl. scenario objectives) (`prototype/equiv.py`). B5 pairs, B23 terrain symmetry and both forts re-run identical to v1.4: B5 mean 28.0% (pairs 26.0-29.0%); B23 50.0-50.4%; Hold the Fort 46.5%, Last Stand 33.9% (24k runs each).
+- Descriptions: High Ground Instinct "Always finds the crest." → "Shelters his line behind the crest." Hesitant unchanged.
 
 **v1.4 (2026-11-22): balance fixes for M1 (PR #1, SHA 8809f0a) failing B5, B14 and B15.** All rates below are from the prototype (`prototype/run_checks.py`, ≥20k battles per check, 95% interval about ±0.7 points unless shown); they are prototype estimates, not proof. Lead Dev: re-run the 68 checks on one SHA with these files.
 
@@ -178,7 +199,7 @@ Example: both parents show Iron Nerve (dominant), but both secretly carry Forest
 | eagle_eye | Eagle Eye | R | infantry and cannon fire ×1.05 |
 | born_in_the_saddle | Born in the Saddle | D | cavalry melee ×1.10 |
 | forest_fox | Forest Fox | R | Forest penalties ×0.5 (penalty part halved) |
-| high_ground | High Ground Instinct | D | on Hill, the bonus part of every Hill multiplier ×1.5 (e.g. cannon 1.15 → 1.225) |
+| high_ground | High Ground Instinct | D | on Hill, this side takes ×0.90 damage from enemy cannon (reverse slope, §6.4; v1.5.1, was ×0.80 in v1.5) |
 | river_warden | River Warden | R | River Crossing penalties ×0.5 |
 | drillmaster | Drillmaster | D | infantry melee ×1.08 |
 | gunners_instinct | Gunner's Instinct | R | cannon fire ×1.08 |
@@ -195,7 +216,7 @@ Example: both parents show Iron Nerve (dominant), but both secretly carry Forest
 | gun_shy | Gun-Shy | R | infantry fire ×0.93 |
 | poor_rider | Poor Rider | D | cavalry melee ×0.93 |
 | lost_in_the_woods | Lost in the Woods | R | Forest penalties ×1.5 |
-| hesitant | Hesitant | D | messenger delay +1 tick. Auto-reserve tick +2 |
+| hesitant | Hesitant | D | first advance 2 ticks late. Auto-reserve tick +2. No pursuit (flavour only) |
 | brittle | Brittle | R | morale loss ×1.04 |
 | slow_learner | Slow Learner | D | training and battle-practice gains ×0.80 |
 | fear_of_water | Fear of Water | R | River Crossing penalties ×1.5 |
@@ -223,6 +244,12 @@ Example: both parents show Iron Nerve (dominant), but both secretly carry Forest
 - `once_morale_add`, `restore_lost_morale_frac` and `rout_threshold_add` apply at once, before that tick's rout check; a rout-threshold change lasts the rest of the battle.
 - `morale_loss_from_cannon_mult` (Shaken by Guns) applies from the trigger tick's own morale step onward: the trigger is tested on that tick's damage, then the morale loss uses the new multiplier.
 - Effects with `duration_ticks` (`advance_add`, `damage_taken_mult`, `casualties_taken_mult`) are active for the next N ticks after the trigger tick.
+
+### 6.4 Trait effect types new in v1.5 (engine semantics)
+
+- **`first_advance_delay_add: n`** (Hesitant, n = 2): on ticks 1 to n, this side's advance in the movement step (§15.3 step 2) is 0, whatever its stance, formation or terrain. From tick n + 1 it advances normally. It delays the army's own advance only; it does not touch messengers or the enemy.
+- **`pursuit_mult: m`** (Hesitant, m = 0): when this side wins, its pursuit casualties (§15.3 step 5) are multiplied by m. Pursuit has `affects_result: false`, so this changes only the log, troop counts and narration (e.g. "he let the beaten enemy go").
+- **`cannon_damage_taken_mult_on_terrain: {terrain: m}`** (High Ground Instinct, `{hill: 0.90}`; v1.5 had 0.80): when the battle terrain is listed, every point of strength damage dealt to this side by enemy cannon (fire or canister) is multiplied by m, before the targeting split and before rounding to troops lost. Other enemy units are unaffected. Because the reduced cannon damage also feeds the cannon share of morale loss (§15.3 step 4), morale loss from the guns falls a little too.
 
 "Penalty part" means a multiplier m < 1 becomes `1 − (1 − m) × scale`. "Bonus part" means m > 1 becomes `1 + (m − 1) × scale`. Trait scales multiply with the Adaptability scale.
 Prototype (v1.4, 20k battles each, an officer with the trait vs the same officer without it): a single visible battle strength wins 51.5-56.6% and a single weakness 45.2-48.5% (Hesitant measured with 25% infantry reserves); non-battle traits 49.4-50.5%. Hidden traits 47.1-53.2%, each revealed in 25-46% of battles (Lion's Heart 53.2% / 25%, Cool Under Fire 52.3% / 46%, Second Wind 52.5% / 26%, Panic-Prone 47.2% / 46%, Rash 47.4% / 35%, Lucky 51.6% / 35%, Shaken by Guns 47.1% / 46%).
@@ -444,7 +471,7 @@ One messenger per battle with one of two orders:
 - **Rally:** when it arrives, morale `+= 0.12 × max(0, startMorale − morale) × (0.75 + 0.005 × Inspiration)`, and morale loss ×0.90 for the next 2 ticks.
 - **Commit reserves:** when it arrives, all reserves join the front, and the whole army deals ×1.10 damage for 2 ticks (a flank attack). If no reserves are left, the messenger is wasted (logged `messenger_wasted`).
 
-**Timing (applies to every send):** an order "sent at tick N" counts as leaving at the **end** of tick N. It arrives `1` tick later (+1 with Hesitant), at the start of tick N + delay, before movement. The earliest send is tick 1 and the latest is tick 19. If the battle ends before the arrival tick, the messenger never arrives (logged `messenger_lost`).
+**Timing (applies to every send):** an order "sent at tick N" counts as leaving at the **end** of tick N. It arrives `1` tick later (Hesitant's messenger delay was removed in v1.5), at the start of tick N + delay, before movement. The earliest send is tick 1 and the latest is tick 19. If the battle ends before the arrival tick, the messenger never arrives (logged `messenger_lost`).
 
 ### 14.1 How the player sends it (decided)
 The player has two ways to send the messenger, and may use one, both, or neither.
@@ -506,7 +533,7 @@ Example: 5 inf, 1 cav and 2 cannon give S = 500 + 140 + 300 = 940. Start morale 
 
 ### 15.3 Tick loop (max 20 ticks)
 1. **Orders:** messenger arrivals, then auto-reserves.
-2. **Movement:** each side's advance = `stance.advance + formation.advance_add + terrain.advance_add (+ Rash)`, floored at 0. It is 0 if Cautious and distance ≤ 2. A scenario defender (`holds_position`) always has advance 0. `distance = max(0, distance − advA − advB)`.
+2. **Movement:** each side's advance = `stance.advance + formation.advance_add + terrain.advance_add (+ Rash)`, floored at 0. **v1.5:** if the side's trait has `first_advance_delay_add: n` and tick ≤ n, its advance is 0 (§6.4). It is 0 if Cautious and distance ≤ 2. A scenario defender (`holds_position`) always has advance 0. `distance = max(0, distance − advA − advB)`.
 3. **Combat** (simultaneous; compute both sides before applying). For each unit type with front troops:
    - If `distance ≤ reach` (reach = melee_reach + terrain reach add; cannons only at distance 0), it fights **melee**.
    - Else if `distance ≤ range` (range + terrain range add) and firepower > 0, it **fires** (canister ×1.25 for cannons at ≤ 1).
@@ -524,6 +551,7 @@ Example: 5 inf, 1 cav and 2 cannon give S = 500 + 140 + 300 = 940. Start morale 
          × variance (uniform 0.75-1.25, one roll per side per tick)
          × 1.10 if a messenger reserve bonus is active
          × [fire only] scenario defender fire_mult (1.15) when the scenario defender fires
+         × [firing unit is cannon] target's trait cannon_damage_taken_mult_on_terrain[terrain] (High Ground Instinct on Hill: 0.90 in v1.5.1, 0.80 in v1.5; §6.4)
    strengthDamage = dmg × enemy damage_taken (formation × stance × Aggression × traits × scenario walls damage_taken_mult if the target is the scenario defender)
    ```
    Split it across enemy front types by the targeting weights (§9). Troops lost = `min(alive, round(strengthDamage_type / toughness))`.
@@ -538,7 +566,7 @@ Example: 5 inf, 1 cav and 2 cannon give S = 500 + 140 + 300 = 940. Start morale 
    - Exactly one side routs: the other wins and the battle ends.
    - Both rout: the larger `(morale − threshold)` wins, and equal is a draw.
    - **Scenario objective** (only when `scenario` is set), checked after the rout rule above in this order: if the defender routed or was eliminated, the attacker wins; else if the attacker routed, the defender wins; else if the attacker's strength is below `(1 − 0.40) × S_attacker` or the tick is ≥ 12, the defender wins (reason `objective`). Scenario battles therefore never reach the timeout.
-   - Pursuit: the winner's cavalry deals `0.5 × melee` extra casualties to the router. This shows in the log and the troop counts but never changes the result.
+   - Pursuit: the winner's cavalry deals `0.5 × melee` extra casualties to the router (× the winner's trait `pursuit_mult`, v1.5: Hesitant 0). This shows in the log and the troop counts but never changes the result.
 6. **Timeout** after tick 20: `score = 0.5 × strength/S + 0.5 × morale/100`. Higher wins. A difference under 0.02 is a draw.
 
 Example (one volley): 6 full infantry companies with Marksmanship 70 and Wisdom 60 fire from a Wide Line (Open Field) against a Defensive Screen at distance 2, variance roll 1.00: `6 × 6 × 1.08 × 1.00 × 1.00 × 1.02 × 1.07 × 1.01 × 1.03 = 44.1`. The Screen takes ×0.97, so 42.8 strength. The enemy front has 500 inf, 100 cav and 100 cannon troops, so the weights are 5:1:1. Losses: 31 infantry, `6.1/1.4 = 4` riders and `6.1/3 = 2` gunners, 42.6 strength in all. Against S = 940 that is `100 × 42.6/940 × 0.75 = 3.4` morale (before modifiers and noise).

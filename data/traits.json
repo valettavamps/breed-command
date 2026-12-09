@@ -1,6 +1,6 @@
 {
   "_note": "Single source of truth for Line of Command V1 balance numbers. spec.md quotes these values; if they disagree, this file wins and spec.md is the bug.",
-  "version": "1.4",
+  "version": "1.5",
   "hidden_trigger_rules": {
     "_status": "v1.4 (SD-4): written down so the engine and prototype agree",
     "check_time": "each hidden trigger is checked once per tick, after that side's morale step (spec 15.3 step 4) and before the rout check; a hidden trait fires at most once per battle and is revealed on the tick it fires",
@@ -86,11 +86,11 @@
       "kind": "strength",
       "dominance": "dominant",
       "effect": {
-        "terrain_bonus_mult": {
-          "hill": 1.5
+        "cannon_damage_taken_mult_on_terrain": {
+          "hill": 0.9
         }
       },
-      "description": "Always finds the crest."
+      "description": "Shelters his line behind the crest."
     },
     {
       "id": "river_warden",
@@ -226,8 +226,9 @@
       "kind": "weakness",
       "dominance": "dominant",
       "effect": {
-        "messenger_delay_add": 1,
-        "auto_reserve_delay_add": 2
+        "first_advance_delay_add": 2,
+        "auto_reserve_delay_add": 2,
+        "pursuit_mult": 0
       },
       "description": "Waits for certainty that never comes."
     },

@@ -33,11 +33,43 @@ static func load_all() -> Dictionary:
 		"bands": _bands(rows),
 		"volley": _volley(spec),
 		"reserve_frac": _percent_in(rows["B14"]["setup"]),
+		"b14_info": _b14_info(str(rows.get("B14-info", {}).get("setup", ""))),
 	}
 	out["b2b_edges"] = _pluses(rows["B2b"]["threshold"])
 	out["b13_budgets"] = _numbers(_after_first(rows["B13"]["setup"], "budget"))
 	out["b16_pair"] = _numbers(rows["B16"]["question"] + " " + rows["B16"]["setup"])
 	return out
+
+
+static func _b14_info(text: String) -> Dictionary:
+	# B14-info's setup sentence names the budget, the companies, and which of
+	# those companies start in reserve. The numbers stay in sim-plan.
+	var units := {"infantry": 0, "cavalry": 0, "cannon": 0}
+	var reserve := {"infantry": 0, "cavalry": 0, "cannon": 0}
+	var budget := 0
+	var point_at := text.find("point")
+	if point_at > 0:
+		var before: Array = _numbers(text.substr(0, point_at))
+		if before.size() > 0:
+			budget = int(before[before.size() - 1])
+	var words := [["infantry", "infantry"], ["cavalry", "cavalry"], ["gun", "cannon"]]
+	for pair in words:
+		var at := text.find(str(pair[0]))
+		if at < 0:
+			continue
+		var nums: Array = _numbers(text.substr(0, at))
+		if nums.size() > 0:
+			units[str(pair[1])] = int(nums[nums.size() - 1])
+	var reserve_at := text.find("reserve")
+	var clause := text
+	if reserve_at >= 0:
+		var head := text.substr(0, reserve_at)
+		var comma := head.rfind(",")
+		clause = head.substr(comma + 1) if comma >= 0 else head
+	for pair in words:
+		if clause.find(str(pair[0])) >= 0:
+			reserve[str(pair[1])] = int(units[str(pair[1])])
+	return {"budget": budget, "units": units, "reserve": reserve}
 
 
 static func _percent_in(text: String) -> float:

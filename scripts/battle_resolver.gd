@@ -65,7 +65,7 @@ func resolve_battle(army_a: Dictionary, army_b: Dictionary, terrain: String, see
 		_arrive(side_b, tick)
 		_auto_reserve(side_a, tick)
 		_auto_reserve(side_b, tick)
-		_move(side_a, side_b)
+		_move(side_a, side_b, tick)
 		var va = rng.randf_range(_d.var_min, _d.var_max)
 		var vb = rng.randf_range(_d.var_min, _d.var_max)
 		var na = rng.randf_range(-_noise_amp(side_a), _noise_amp(side_a))
@@ -281,12 +281,14 @@ func _apply_visible(s) -> void:
 	s.trait_morale = 1.0
 	s.cannon_loss_mult = 1.0
 	s.pen_trait = 1.0
-	s.bonus_scale = 1.0
 	s.insight_add = 0.0
 	s.start_add = 0.0
 	s.rout_add = 0.0
 	s.msg_delay = _d.msg_delay
 	s.auto_tick = int(_d.stance_auto[s.stance])
+	s.advance_delay = 0
+	s.pursuit_trait_mult = 1.0
+	s.cannon_terrain_mult = 1.0
 	for tid in [s.strength_id, s.weakness_id]:
 		var effect = _effect(tid)
 		if effect.is_empty():
@@ -303,8 +305,14 @@ func _apply_visible(s) -> void:
 			s.start_add += float(effect["start_morale_add"])
 		if effect.has("rout_threshold_add"):
 			s.rout_add += float(effect["rout_threshold_add"])
-		if effect.has("messenger_delay_add"):
-			s.msg_delay += int(effect["messenger_delay_add"])
+		if effect.has("first_advance_delay_add"):
+			s.advance_delay += int(effect["first_advance_delay_add"])
+		if effect.has("pursuit_mult"):
+			s.pursuit_trait_mult *= float(effect["pursuit_mult"])
+		if effect.has("cannon_damage_taken_mult_on_terrain"):
+			var cannon_taken: Dictionary = effect["cannon_damage_taken_mult_on_terrain"]
+			if cannon_taken.has(terrain_id):
+				s.cannon_terrain_mult *= float(cannon_taken[terrain_id])
 		if effect.has("auto_reserve_tick_override"):
 			s.auto_tick = int(effect["auto_reserve_tick_override"])
 		if effect.has("auto_reserve_delay_add"):
@@ -315,10 +323,6 @@ func _apply_visible(s) -> void:
 			var pen: Dictionary = effect["terrain_penalty_scale"]
 			if pen.has(terrain_id):
 				s.pen_trait *= float(pen[terrain_id])
-		if effect.has("terrain_bonus_mult"):
-			var bon: Dictionary = effect["terrain_bonus_mult"]
-			if bon.has(terrain_id):
-				s.bonus_scale *= float(bon[terrain_id])
 		if effect.has("ai_bias"):
 			for fid in effect["ai_bias"].keys():
 				if _d.formation_index.has(str(fid)):
@@ -537,14 +541,14 @@ func _finish_side(s) -> void:
 
 
 func _build_packs(s, enemy) -> void:
-	var fscale = _scale(float(terr["formation"][s.formation]), s.bonus_scale, s.pen_scale)
+	var fscale = _scale(float(terr["formation"][s.formation]), s.pen_scale)
 	var match = float(_d.matchup[s.formation][enemy.formation])
 	var wis = 1.0 + _d.wis_dmg_per * (s.wisdom - _d.neutral)
 	var ath = 1.0 + _d.ath_per * (s.attrs[_d.idx_ath] - _d.neutral)
 	var agg = 1.0 + _d.agg_melee_per * (s.hidden_v[_d.idx_agg] - _d.neutral)
 	for ui in _d.unit_ids.size():
-		var tf = _scale(float(terr["fire"][ui]), s.bonus_scale, s.pen_scale)
-		var tm = _scale(float(terr["melee"][ui]), s.bonus_scale, s.pen_scale)
+		var tf = _scale(float(terr["fire"][ui]), s.pen_scale)
+		var tm = _scale(float(terr["melee"][ui]), s.pen_scale)
 		var fs = _skill_mult(s, _d.fire_skill[ui])
 		var ms = _skill_mult(s, _d.melee_skill[ui])
 		s.fire_pack[ui] = _d.firepower[ui] * float(_d.form_fire[s.formation]) * float(_d.stance_fire[s.stance])
@@ -553,7 +557,11 @@ func _build_packs(s, enemy) -> void:
 		s.melee_pack[ui] *= float(_d.stance_melee[s.stance]) * ms * ath * agg * float(s.trait_melee[ui]) * wis * tm * fscale * match
 
 
-func _scale(raw: float, bonus: float, pen: float) -> float:
+func _scale(raw: float, pen: float) -> float:
+	# Terrain penalties shrink with Adaptability and terrain_penalty_scale.
+	# No trait scales the bonus part. The factor stays a variable so a bonus of
+	# exactly 1 takes the same float path as before.
+	var bonus := 1.0
 	if raw > 1.0:
 		return 1.0 + (raw - 1.0) * bonus
 	if raw < 1.0:
@@ -685,9 +693,9 @@ func _reserve_men(s) -> int:
 	return m
 
 
-func _move(side_a, side_b) -> void:
-	var adv_a = _one_advance(side_a)
-	var adv_b = _one_advance(side_b)
+func _move(side_a, side_b, tick: int) -> void:
+	var adv_a = _one_advance(side_a, tick)
+	var adv_b = _one_advance(side_b, tick)
 	var step = float(adv_a["adv"]) + float(adv_b["adv"])
 	var floor_d = _hold_floor(side_a, side_b)
 	var next = dist - step
@@ -718,14 +726,16 @@ func _hold_floor(side_a, side_b) -> float:
 	return floor_d
 
 
-func _one_advance(s) -> Dictionary:
-	# Spec §15.3: base advance, then Rash, floored at 0. The Cautious hold and a
-	# holds_position defender are the same rule, applied after Rash, so a unit
-	# that is already holding stays at 0.
+func _one_advance(s, tick: int) -> Dictionary:
+	# Spec §15.3: base advance, then Rash, floored at 0. first_advance_delay_add
+	# zeros ticks 1..n after that, whatever the stance, formation, terrain or Rash.
+	# The Cautious hold and a holds_position defender still apply.
 	var adv = float(_d.stance_advance[s.stance]) + float(_d.form_advance[s.formation]) + float(terr["advance"])
 	if s.rash_left > 0:
 		adv += s.rash_advance
 	if adv < 0.0:
+		adv = 0.0
+	if tick <= s.advance_delay:
 		adv = 0.0
 	var holding = false
 	var hold = float(_d.stance_hold[s.stance])
@@ -793,6 +803,10 @@ func _combat(att, defn, variance: float) -> Dictionary:
 		else:
 			continue
 		var dmg = comp * pack * variance * res_m
+		# §6.4: enemy cannon fire and canister, before the targeting split and before rounding.
+		# Skip the multiply when the factor is exactly 1 so other battles stay bit-identical.
+		if ui == _d.cannon_i and mode == "fire" and defn.cannon_terrain_mult != 1.0:
+			dmg *= defn.cannon_terrain_mult
 		var prefs: PackedFloat64Array = _d.target_melee[ui] if mode == "melee" else _d.target_fire[ui]
 		var wz = 0.0
 		var weights = PackedFloat64Array()
@@ -1145,7 +1159,11 @@ func _pursuit_if_rout(winner: String, side_a, side_b) -> void:
 	if int(win_s.front[_d.cavalry_i]) <= 0:
 		return
 	var comp = float(win_s.front[_d.cavalry_i]) / float(_d.troops[_d.cavalry_i])
+	# battle.pursuit stays affects_result false: this runs after the winner is chosen.
+	# The winner's trait pursuit_mult scales the casualties (Hesitant is 0).
 	var dmg = comp * float(win_s.melee_pack[_d.cavalry_i]) * _d.pursuit_mult
+	if win_s.pursuit_trait_mult != 1.0:
+		dmg *= win_s.pursuit_trait_mult
 	var taken_m = lose_s.dmg_taken
 	if lose_s.rash_left > 0:
 		taken_m *= lose_s.rash_taken_mult
@@ -1526,8 +1544,10 @@ class Side:
 	var reach_add: PackedFloat64Array = PackedFloat64Array()
 	var pen_trait = 1.0
 	var pen_scale = 1.0
-	var bonus_scale = 1.0
 	var insight_add = 0.0
+	var advance_delay = 0
+	var pursuit_trait_mult = 1.0
+	var cannon_terrain_mult = 1.0
 	var start_add = 0.0
 	var rout_add = 0.0
 	var strength_id = ""

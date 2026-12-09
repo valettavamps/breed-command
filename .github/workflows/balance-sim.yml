@@ -2,7 +2,6 @@ name: balance-sim
 
 on:
   push:
-  pull_request:
 
 jobs:
   sim:
@@ -73,6 +72,24 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac6 --master-seed 20261122'
+
+      - name: AC9
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite AC9 --master-seed 20261123'
+
+      - name: AC9 screenshots
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6
+          mkdir -p sim_out/ac9-shots
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            "${GODOT_BIN}" --path . --rendering-driver opengl3 --audio-driver Dummy \
+            res://viewer/battle_viewer.tscn -- \
+            --log sim_out/AC9.json --shot both --out-dir sim_out/ac9-shots
 
       - name: Upload sim_out
         if: always()

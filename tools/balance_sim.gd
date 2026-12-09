@@ -78,6 +78,8 @@ func _main() -> int:
 		return _finish("CLK", [_run_clk()])
 	if suite == "ac6":
 		return _finish("ac6", [_run_e7()])
+	if suite == "AC9" or suite == "ac9":
+		return _finish("AC9", [_run_ac9()])
 	if suite == "all":
 		var checks: Array = []
 		checks.append_array(_build_ac1())
@@ -509,7 +511,7 @@ func _build_ac2() -> Array:
 	var b3 := _run_b3()
 	var checks: Array = [b2, _run_b2b(), _run_b2c(), b3, _b3b, _run_b4(), _run_b4b(), _run_b4c(), _run_b5(), _run_b6(), _run_b7(), _run_b9(), _run_b10(), _run_b11(), _run_b12()]
 	checks.append(_run_b13(float(b2["value"])))
-	checks.append_array([_run_b14(), _run_b15(), _run_b16(), _run_b23()])
+	checks.append_array([_run_b14(), _run_b14_info(), _run_b15(), _run_b16(), _run_b23()])
 	return checks
 
 
@@ -551,6 +553,8 @@ func _one_check(suite: String):
 		return _run_b13(float(_run_b2()["value"]))
 	if suite == "B14":
 		return _run_b14()
+	if suite == "B14-info":
+		return _run_b14_info()
 	if suite == "B15":
 		return _run_b15()
 	if suite == "B16":
@@ -946,9 +950,9 @@ func _run_b13(ref: float) -> Dictionary:
 
 
 func _battle_trait(id: String) -> bool:
-	# Non-battle: effects the no-messenger, no-reserve battle never reads.
-	# v1.4 names Quick Study, Slow Learner and Vain as the non-battle traits.
-	# Hesitant only acts when reserves are on the field, and B14 fields them.
+	# Non-battle: effects the no-messenger battle never reads.
+	# v1.5 names Quick Study, Slow Learner and Vain as the non-battle traits.
+	# Hesitant is a battle weakness: the B14 row still fields the infantry reserve.
 	var inert := {
 		"training_mult": true,
 		"wisdom_gain_mult": true,
@@ -988,6 +992,128 @@ func _run_b14() -> Dictionary:
 			if v < _lo("B14", _two()) or v > _hi("B14", _two()):
 				ok = false
 	return _pack("B14", "visible_trait_win_rate", rates, {"battle_strength": [_lo("B14", 0), _hi("B14", 0)], "battle_weakness": [_lo("B14", 1), _hi("B14", 1)], "non_battle": [_lo("B14", _two()), _hi("B14", _two())]}, ok, _span(n), {"class": kinds})
+
+
+func _trait_id_named(text: String) -> String:
+	for id in data.trait_by_id.keys():
+		var name := str(data.trait_by_id[id].get("name", ""))
+		if name != "" and text.find(name) >= 0:
+			return str(id)
+	return ""
+
+
+func _run_b14_info() -> Dictionary:
+	# Info only. The win rate is reported and is not a pass/fail band.
+	var info: Dictionary = plan.get("b14_info", {})
+	var units: Dictionary = info.get("units", {})
+	var reserve: Dictionary = info.get("reserve", {})
+	var bgt := int(info.get("budget", 0))
+	var setup := ""
+	if plan["rows"].has("B14-info"):
+		setup = str(plan["rows"]["B14-info"]["setup"])
+	var id := _trait_id_named(setup)
+	var kind := ""
+	if id != "" and data.trait_by_id.has(id):
+		kind = str(data.trait_by_id[id].get("kind", ""))
+	var ready := bgt > 0 and id != "" and kind != "" and int(units.get("infantry", 0)) > 0
+	var n := _nh()
+	var total := 0.0
+	if ready:
+		for i in _each(n):
+			if int(i) % _nc() == 0:
+				print("B14-info ", i)
+			var rng := _rng("B14-info", i)
+			var base := _officer(rng, bgt)
+			var oa := _with_trait(base, kind, id)
+			var out: Dictionary = _fight(resolver, "B14-info", i, oa, base.duplicate(true), units, units.duplicate(true), _pick(rng, data.stance_ids), _pick(rng, data.stance_ids), _pick(rng, data.terrain_ids), null, null, null, false, reserve, reserve.duplicate(true))
+			total += _score(out, "A")
+	var v := 0.0
+	if ready:
+		v = total / float(_span(n))
+	return _pack("B14-info", "hesitant_reserve_mix_win_rate", v, {"scored": false}, ready, _span(n) if ready else 0, {"note": "info only, no pass/fail", "trait": id, "budget": bgt, "units": units, "reserve": reserve})
+
+
+func _run_ac9() -> Dictionary:
+	var red := (float(plan["vis_lo"]) + float(plan["vis_hi"])) / float(_two())
+	var blue := red + float(plan["edge"])
+	var hid := int(resolver.round_half((float(plan["hid_lo"]) + float(plan["hid_hi"])) / float(_two())))
+	var units: Dictionary = data.archetype_companies("combined", budget)
+	var spent := 0
+	var companies := 0
+	for id in data.unit_ids:
+		var count := int(units.get(id, 0))
+		companies += count
+		spent += count * int(data.cost[int(data.unit_index[id])])
+	var oa := _flat_officer(blue, hid, budget, "Alden")
+	var ob := _flat_officer(red, hid, budget, "Alden")
+	var reserve := {}
+	for id in data.unit_ids:
+		reserve[id] = 0
+	var trial := 0
+	var seed := HashUtil.hash32(master, "AC9", trial)
+	var army_a := _army(oa, units, "balanced", "Blues", null, reserve)
+	var army_b := _army(ob, units, "balanced", "Reds", null, reserve)
+	var out: Dictionary = resolver.resolve_battle(army_a, army_b, "open_field", seed, null, true)
+	var log: Dictionary = out["log"]
+	var result: Dictionary = out["result"]
+	var slots := {"A": _army_slots(units), "B": _army_slots(units)}
+	var side_names := {"A": "Blues", "B": "Reds"}
+	var winner := str(result.get("winner", ""))
+	var reason := str(result.get("reason", ""))
+	var ticks := int(result.get("ticks", 0))
+	var inputs_hash := str(log.get("inputs_hash", ""))
+	var ended: bool = winner == "A" or winner == "B" or winner == "draw"
+	var slotted: bool = (slots["A"] as Array).size() == companies and (slots["B"] as Array).size() == companies and companies > 0
+	var paid: bool = spent == budget
+	var hashed: bool = inputs_hash != "" and str(log.get("seed", "")) == str(seed)
+	var logged: bool = log.has("ticks") and (log["ticks"] as Array).size() > 0
+	var ok: bool = ended and slotted and paid and hashed and logged
+	var detail := {
+		"inputs_hash": inputs_hash,
+		"seed": seed,
+		"slots": slots,
+		"side_names": side_names,
+		"companies": units,
+		"log": log,
+	}
+	return _pack("AC9", "rough_battle", {"winner": winner, "reason": reason, "ticks": ticks, "slots_per_side": companies}, {"ended": true, "slots": companies, "budget_spent": budget}, ok, 1, detail)
+
+
+func _flat_officer(vis: float, hid: int, bgt: int, officer_name: String) -> Dictionary:
+	var attrs := {}
+	for id in data.innate_ids:
+		attrs[id] = vis
+	var skills := {}
+	for id in data.skill_ids:
+		skills[id] = vis
+	var hidden := {}
+	for id in data.hidden_ids:
+		hidden[id] = hid
+	return {
+		"rank_id": data.rank_id_for_budget(bgt),
+		"name": officer_name,
+		"wisdom": vis,
+		"attrs": attrs,
+		"skills": skills,
+		"hidden": hidden,
+		"traits": {"strength": null, "weakness": null, "hidden": null},
+	}
+
+
+func _army_slots(units: Dictionary) -> Array:
+	var slots: Array = []
+	var within := {}
+	for id in data.unit_ids:
+		within[id] = 0
+		var count := int(units.get(id, 0))
+		for _i in count:
+			slots.append({
+				"index": slots.size(),
+				"unit": id,
+				"type_index": int(within[id]),
+			})
+			within[id] = int(within[id]) + 1
+	return slots
 
 
 func _trait_rate(tag: String, id: String, slot: String, n: int) -> float:
