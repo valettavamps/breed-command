@@ -11,12 +11,14 @@ static func load_all() -> Dictionary:
 	var randints := _calls(officer, "randint")
 	var normal := _calls(officer, "Normal")
 	var sizes := _thousands(_numbers(_line(head, "Sample sizes")))
+	var breed_at := "ab".length()
 	var comp := _line(head, "composition")
 	var rows := _rows(plan)
 	var b1 := _numbers(_expand_k(rows["B1"]["setup"]))
 	var out := {
 		"headline": int(sizes[0]),
 		"cell": int(sizes[1]),
+		"breed_n": int(sizes[breed_at]),
 		"b1": int(b1[0]),
 		"fixtures": int(b1[1]),
 		"vis_lo": int(randints[0][0]),
