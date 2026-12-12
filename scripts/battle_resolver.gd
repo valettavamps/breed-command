@@ -1106,7 +1106,8 @@ func _decide(tick: int, side_a, side_b) -> Dictionary:
 		if defender.routed:
 			return {"winner": attacker.id, "reason": "eliminated" if defender.eliminated else "rout"}
 		if attacker.routed:
-			return {"winner": defender.id, "reason": "eliminated" if attacker.eliminated else "rout"}
+			# S5: a defender win is objective or rout. Elimination is a rout.
+			return {"winner": defender.id, "reason": "rout"}
 		var loss_hit = _alive(attacker) < (1.0 - loss_frac) * attacker.s0
 		var held = tick >= hold_ticks
 		if loss_hit or held:
