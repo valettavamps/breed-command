@@ -17,6 +17,7 @@ const OfficerRecord = preload("res://scripts/officer_record.gd")
 const Breeding = preload("res://scripts/breeding.gd")
 const BreedSuite = preload("res://tools/breed_suite.gd")
 const EconomySuite = preload("res://tools/economy_suite.gd")
+const ScenarioSuite = preload("res://tools/scenario_suite.gd")
 
 var data
 var resolver
@@ -84,6 +85,8 @@ func _main() -> int:
 		return _finish("ac2", _build_ac2())
 	if suite == "ac3":
 		return _finish("ac3", [_run_b8(), _run_b19(), _run_b20(), _run_b21(), _run_b22()])
+	if suite == "ac5":
+		return _finish("ac5", ScenarioSuite.new(self).build())
 	if suite == "CLK":
 		return _finish("CLK", [_run_clk()])
 	if suite == "ac6":
@@ -595,6 +598,8 @@ func _one_check(suite: String):
 		return _run_b23()
 	if suite == "S6":
 		return _run_s6()
+	if suite == "S1" or suite == "S1b" or suite == "S2" or suite == "S2b" or suite == "S2c" or suite == "S3" or suite == "S3b" or suite == "S4" or suite == "S5":
+		return ScenarioSuite.new(self).call("run_%s" % suite.to_lower())
 	if suite == "E6":
 		return _run_e6()
 	if suite == "E2" or suite == "E3" or suite == "E5":

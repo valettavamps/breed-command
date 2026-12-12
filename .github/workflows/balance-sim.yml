@@ -68,6 +68,11 @@ jobs:
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac3 --master-seed 20261122'
 
+      - name: AC-5 S1-S5
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac5 --master-seed 20261122 --clock 2026-11-22T12:00:00Z --local-clock 2026-11-22T12:00:00Z --net-state synced'
+
       - name: CLK
         if: ${{ !cancelled() }}
         shell: bash
