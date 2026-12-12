@@ -598,7 +598,7 @@ func _one_check(suite: String):
 		return _run_p5()
 	if suite == "ORDER":
 		return _run_order()
-	if suite == "R1" or suite == "R2" or suite == "R3" or suite == "R4" or suite == "R4b" or suite == "R5" or suite == "R6" or suite == "R7" or suite == "R9" or suite == "R10" or suite == "LIMITS":
+	if suite == "R1" or suite == "R2" or suite == "R3" or suite == "R4" or suite == "R4b" or suite == "R5" or suite == "R6" or suite == "R7" or suite == "R8" or suite == "R9" or suite == "R10" or suite == "D7" or suite == "LIMITS":
 		return BreedSuite.new(self).call("run_%s" % suite.to_lower())
 	return null
 

@@ -4,6 +4,7 @@ extends RefCounted
 ## from the recorded pedigree handed in.
 
 const HashUtil = preload("res://scripts/hash_util.gd")
+const PortableMath = preload("res://scripts/portable_math.gd")
 
 var _d
 var _off
@@ -93,6 +94,49 @@ func visible_from_noise(p1: float, p2: float, noise: float, add: float) -> int:
 		if raw > base:
 			raw = base + (raw - base) * float(innate["soft_cap_compression"])
 	return _clamp_stat(_off.round_half(raw), int(innate["min"]), int(innate["hard_cap"]))
+
+
+func preview(a: Dictionary, b: Dictionary, ped: Dictionary) -> Dictionary:
+	# p10/p50/p90 of the child formula, read off the normal quantile.
+	# The soft cap and the round are the same ones conceive applies.
+	var rel := relation(a, b, ped)
+	var penalty: Dictionary = _penalty(rel)
+	var add := float(penalty["attribute_add"])
+	var sdm := float(penalty["noise_sd_mult"])
+	var noise: Dictionary = _d.parsed["breeding"]["attributes"]["noise"]
+	var hidden_noise: Dictionary = _d.parsed["breeding"]["hidden_attributes"]["noise"]
+	var marks: Array = _d.parsed["breeding"]["preview"]["show_percentiles"]
+	var zs := {}
+	for mark in marks:
+		zs[int(mark)] = _inv_norm(_as_fraction(float(mark)))
+	var attributes := {}
+	for id in _d.innate_ids:
+		var row := {}
+		for mark in marks:
+			var draw: float = _clamp_mag(float(zs[int(mark)]) * float(noise["sd"]) * sdm, float(noise["clamp"]) * sdm)
+			row[int(mark)] = visible_from_noise(float(a["attrs"][id]), float(b["attrs"][id]), draw, add)
+		attributes[str(id)] = row
+	var hidden := {}
+	for id in _d.hidden_ids:
+		var row := {}
+		for mark in marks:
+			var draw: float = _clamp_mag(float(zs[int(mark)]) * float(hidden_noise["sd"]), float(hidden_noise["clamp"]))
+			row[int(mark)] = hidden_from_noise(float(a["hidden"][id]), float(b["hidden"][id]), draw)
+		hidden[str(id)] = row
+	return {"attributes": attributes, "hidden": hidden, "trait_odds": _trait_odds(a, b, ped)}
+
+
+func carrier_text(officer: Dictionary, ped: Dictionary, slot: String) -> String:
+	var shown := str(officer["traits"][slot])
+	var carried := ""
+	for allele in officer["alleles"][slot]:
+		if str(allele) != shown:
+			carried = str(allele)
+	if carried == "":
+		return ""
+	if _allele_known(officer, carried, ped):
+		return "carries " + str(_d.trait_by_id[carried]["name"])
+	return "carries: " + _unknown_allele()
 
 
 func hidden_from_noise(p1: float, p2: float, noise: float) -> int:
@@ -460,6 +504,159 @@ func _quoted(text: String) -> Array:
 		else:
 			i += 1
 	return out
+
+
+func _trait_odds(a: Dictionary, b: Dictionary, ped: Dictionary) -> Dictionary:
+	var odds := {}
+	for slot in slots():
+		var known := {}
+		for person in [a, b]:
+			var shown := str(person["traits"][slot])
+			if shown != "":
+				known[shown] = true
+			for allele in person["alleles"][slot]:
+				if _allele_known(person, str(allele), ped):
+					known[str(allele)] = true
+		for allele in known.keys():
+			var chance: float = _transmit_prob(a["alleles"][slot], b["alleles"][slot], str(allele))
+			if chance > 0.0:
+				odds[str(allele)] = chance
+	return odds
+
+
+func _transmit_prob(a_pair: Array, b_pair: Array, target: String) -> float:
+	var piece: float = _d.half * _d.half
+	var total := 0.0
+	for i in a_pair.size():
+		for j in b_pair.size():
+			total += piece * _expression_weight([str(a_pair[i]), str(b_pair[j])], target)
+	return total
+
+
+func _expression_weight(pair: Array, target: String) -> float:
+	var doms: Array = []
+	for allele in pair:
+		var row: Dictionary = _d.trait_by_id[str(allele)]
+		if str(row["dominance"]) == "dominant":
+			doms.append(str(allele))
+	var pool: Array = pair
+	if doms.size() > 0:
+		pool = doms
+	if pool.size() < "ab".length() or str(pool[0]) == str(pool[1]):
+		if str(pool[0]) == target:
+			return 1.0
+		return 0.0
+	var hits := 0
+	if str(pool[0]) == target:
+		hits += 1
+	if str(pool[1]) == target:
+		hits += 1
+	return float(hits) * _d.half
+
+
+func _allele_known(officer: Dictionary, allele: String, ped: Dictionary) -> bool:
+	for slot in slots():
+		if str(officer["traits"][slot]) == allele:
+			return true
+	for relative in _relatives(officer, ped):
+		var shown: Dictionary = relative.get("traits", {})
+		for slot in slots():
+			if str(shown.get(slot, "")) == allele:
+				return true
+	return false
+
+
+func _relatives(officer: Dictionary, ped: Dictionary) -> Array:
+	var kids := {}
+	for id in ped.keys():
+		for pid in _recorded_parents(str(id), ped):
+			var key := str(pid)
+			if not kids.has(key):
+				kids[key] = []
+			(kids[key] as Array).append(str(id))
+	var out: Array = []
+	var seen := {str(officer["id"]): true}
+	var queue: Array = [str(officer["id"])]
+	var head := 0
+	while head < queue.size():
+		var cur := str(queue[head])
+		head += 1
+		var nxt: Array = []
+		for pid in _recorded_parents(cur, ped):
+			nxt.append(str(pid))
+		if kids.has(cur):
+			for kid in kids[cur]:
+				nxt.append(str(kid))
+		for nid in nxt:
+			if seen.has(str(nid)):
+				continue
+			seen[str(nid)] = true
+			queue.append(str(nid))
+			if ped.has(str(nid)) and ped[str(nid)] is Dictionary:
+				out.append(ped[str(nid)])
+	return out
+
+
+func _unknown_allele() -> String:
+	var text := str(_d.parsed["traits"]["rules"]["carrier_visibility"]["rule"])
+	var i := text.length() - 1
+	while i >= 0:
+		var c := text.substr(i, 1)
+		if c == "'" or c == "\"":
+			var j := i - 1
+			while j >= 0 and text.substr(j, 1) != c:
+				j -= 1
+			if j >= 0:
+				return text.substr(j + 1, i - j - 1)
+		i -= 1
+	return ""
+
+
+func _as_fraction(mark: float) -> float:
+	var ten := "0123456789".length()
+	return mark / float(ten * ten)
+
+
+func _inv_norm(p: float) -> float:
+	if abs(p - _d.half) <= _d.tiny:
+		return 0.0
+	var lo := -1.0
+	var hi := 1.0
+	while _phi(lo) > p:
+		lo += lo
+	while _phi(hi) < p:
+		hi += hi
+	for _step in "xxxxxxxxxxxxxxxxxxxx".length():
+		var mid: float = (lo + hi) * _d.half
+		if _phi(mid) < p:
+			lo = mid
+		else:
+			hi = mid
+	return (lo + hi) * _d.half
+
+
+func _phi(z: float) -> float:
+	if z < 0.0:
+		return 1.0 - _phi(-z)
+	if z == 0.0:
+		return _d.half
+	var panels := "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx".length()
+	var h: float = z / float(panels)
+	var two := "ab".length()
+	var four := two + two
+	var sum: float = _pdf(0.0) + _pdf(z)
+	var i := 1
+	while i < panels:
+		var w := two
+		if i % two == 1:
+			w = four
+		sum += float(w) * _pdf(h * float(i))
+		i += 1
+	return _d.half + sum * h / float(two + 1)
+
+
+func _pdf(x: float) -> float:
+	return PortableMath.exp(-x * x * _d.half) / sqrt(TAU)
 
 
 func _numbers_in(text: String) -> Array:
