@@ -154,6 +154,12 @@ New accounts start with **3 Lieutenants** from the normal new-officer rules (att
 
 ---
 
+## D16. Hold the Fort faces a bigger attacker  **DECIDED 2026-12-12 (captain)**
+
+Hold the Fort's attacker is **28 points** (2.8 × the 10-point garrison) behind walls **×0.225**. The defender usually wins: target **63%** (band 60-66%). Wisdom on a win is **×0.79**. Last Stand is unchanged (14 points, walls ×0.735, 35%, ×1.43). Ranked armies stay capped at the General's 20 points; only a scenario attacker may exceed that, and only at the budget in `scenarios.json`. The JSON `version` fields stay `1.5`. Data: `scenarios.json`; spec.md §21; QA S1, S1b, S2c, S3, S3b.
+
+---
+
 ## Deferred ideas (not in V1, kept so they aren't lost)
 
 - **Attacker/defender sides on normal maps (D6).** For the world map or a DLC. Prototype: at equal points the defender wins about 65% on Hill and 59% on River Crossing, and +1 attacker point brings both to about 50%. Modifiers are in `terrain.json → deferred_attacker_defender`, and the details are in spec.md §12 and discussion.md, topic B.

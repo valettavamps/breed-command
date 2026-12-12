@@ -202,12 +202,38 @@ func run_s5() -> Dictionary:
 			reason_n += 1
 		if bool(first["result"]["final"]["B"]["routed"]) and str(first["result"]["winner"]) != "A":
 			rout_n += 1
+	var army: Dictionary = _fort_army()
 	var bad := timeout_n + reason_n + rout_n + hash_n
-	var ok := bad == 0
+	var ok := bad == 0 and bool(army["ok"])
 	var shown := 1.0
 	if host._span(n) > 0 and bad > 0:
 		shown = float(host._span(n) - bad) / float(host._span(n))
-	return host._pack("S5", "objective_resolution", shown, {"timeouts": 0, "bad_reasons": 0, "rout_not_attacker": 0, "hash_mismatches": 0}, ok, host._span(n), {"timeouts": timeout_n, "bad_reasons": reason_n, "rout_not_attacker": rout_n, "hash_mismatches": hash_n})
+	return host._pack("S5", "objective_resolution", shown, {"timeouts": 0, "bad_reasons": 0, "rout_not_attacker": 0, "hash_mismatches": 0}, ok, host._span(n), {"timeouts": timeout_n, "bad_reasons": reason_n, "rout_not_attacker": rout_n, "hash_mismatches": hash_n, "scenario_army": army})
+
+
+func _fort_army() -> Dictionary:
+	var sc: Dictionary = _scenario("S1")
+	var budget := int(sc["attacker"]["point_budget"])
+	var names: Array = host.data.parsed["battle"]["ai_general"]["composition_archetypes"].keys()
+	names.sort()
+	var built := true
+	for arch in names:
+		var units: Dictionary = host.data.archetype_companies(str(arch), budget, true)
+		if not host.data.army_legal(units, budget, true):
+			built = false
+		if host.data.budget_allowed(budget, false):
+			built = false
+	var refused: Dictionary = host.data.archetype_companies(str(names[0]), budget, false)
+	if not refused.is_empty():
+		built = false
+	var cap: int = host.data.ranked_point_cap()
+	var ranked: Dictionary = host.data.archetype_companies(str(names[0]), cap, false)
+	if not host.data.army_legal(ranked, cap, false):
+		built = false
+	var first: Dictionary = _battle("S5army", 0, sc, 0, true)
+	var second: Dictionary = _battle("S5army", 0, sc, 0, true)
+	var replay: bool = HashUtil.sha256_text(HashUtil.json_text(first["log"])) == HashUtil.sha256_text(HashUtil.json_text(second["log"]))
+	return {"ok": built and replay, "budget": budget, "ranked_cap": cap, "ranked_refused": refused.is_empty(), "replay": replay}
 
 
 func _ensure_headline() -> void:
@@ -245,7 +271,7 @@ func _battle(check_id: String, trial: int, sc: Dictionary, weaken: int, want_log
 	var names: Array = host.data.parsed["battle"]["ai_general"]["composition_archetypes"].keys()
 	names.sort()
 	var arch := str(names[rng.randi_range(0, names.size() - 1)])
-	var atk_units: Dictionary = host.data.archetype_companies(arch, atk_budget)
+	var atk_units: Dictionary = host.data.archetype_companies(arch, atk_budget, true)
 	var atk_reserve: Dictionary = _reserve(atk_units, atk_budget)
 	var def_units: Dictionary = host._comp(rng, def_budget)
 	var def_stance: String = host._pick(rng, host.data.stance_ids)

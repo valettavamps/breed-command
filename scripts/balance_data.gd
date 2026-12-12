@@ -646,7 +646,44 @@ func rank_id_for_budget(budget: int) -> String:
 	return rank_ids[0]
 
 
-func archetype_companies(arch: String, budget: int) -> Dictionary:
+func ranked_point_cap() -> int:
+	var cap := 0
+	for row in parsed["ranks"]["ranks"]:
+		var pts := int(row["point_budget"])
+		if pts > cap:
+			cap = pts
+	return cap
+
+
+func budget_allowed(budget: int, scenario: bool) -> bool:
+	if budget <= 0:
+		return false
+	if budget <= ranked_point_cap():
+		return true
+	if not scenario:
+		return false
+	var table: Dictionary = parsed["scenarios"]["scenarios"]
+	for sid in table.keys():
+		var sc: Dictionary = table[sid]
+		if budget == int(sc["attacker"]["point_budget"]) or budget == int(sc["defender"]["point_budget"]):
+			return true
+	return false
+
+
+func army_points(units: Dictionary) -> int:
+	var spent := 0
+	for i in unit_ids.size():
+		spent += int(units.get(unit_ids[i], 0)) * int(cost[i])
+	return spent
+
+
+func army_legal(units: Dictionary, budget: int, scenario: bool) -> bool:
+	return budget_allowed(budget, scenario) and army_points(units) == budget and not units.is_empty()
+
+
+func archetype_companies(arch: String, budget: int, scenario: bool = false) -> Dictionary:
+	if not budget_allowed(budget, scenario):
+		return {}
 	var shares: Dictionary = parsed["battle"]["ai_general"]["composition_archetypes"][arch]
 	var counts := {}
 	var spent := 0

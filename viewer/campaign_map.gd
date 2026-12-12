@@ -9,6 +9,7 @@ const Civil = preload("res://scripts/civil_time.gd")
 
 var board: Dictionary = {}
 var locations: Array = []
+var scenarios: Dictionary = {}
 var out_path := ""
 
 
@@ -20,6 +21,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	locations = data.parsed["campaign"]["locations"]
+	scenarios = data.parsed["scenarios"]["scenarios"]
 	board = _load_or_build(data)
 	queue_redraw()
 	await get_tree().process_frame
@@ -134,6 +136,9 @@ func _draw_board(font: Font, x: float, y: float, w: float, _h: float) -> void:
 		var title := "%s  %s  %s" % [str(opt.get("option_id", "")), str(opt.get("location_name", "")), str(opt.get("type", ""))]
 		draw_string(font, Vector2(x + 16, cy + 22), title, HORIZONTAL_ALIGNMENT_LEFT, w - 32, 16, Color(0.12, 0.1, 0.08))
 		var sub := "%s  %s points  wisdom x%s" % [str(opt.get("rank", "")), str(opt.get("point_budget", "")), str(opt.get("wisdom_win_mult", ""))]
+		if str(opt.get("type", "")) == "scenario" and scenarios.has(str(opt.get("scenario_id", ""))):
+			var atk := int(scenarios[str(opt["scenario_id"])]["attacker"]["point_budget"])
+			sub = "%s  attacker %s" % [sub, str(atk)]
 		draw_string(font, Vector2(x + 16, cy + 44), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 32, 14, Color(0.28, 0.22, 0.14))
 		var brief := str(opt.get("brief", ""))
 		if brief.length() > 78:

@@ -4,6 +4,8 @@ Purpose: every balance claim in `spec.md` becomes a numbered check with a pass/f
 
 **v1.4 (2026-11-22, SD-4):** no band changed. Battle-check prototype values below are from the v1.4 re-run (`prototype/run_checks.py` → `prototype/final_checks_v14.txt`, ≥20k battles per check unless shown; the other `prototype/final_*_v14.txt` files hold the breeding, rank, board and scenario re-runs). Checks marked n/a (design), design or to measure are engine-only: the prototype cannot test them.
 
+**v1.5.2 (2026-12-12):** Hold the Fort rows S1, S1b, S2c, S3 and S3b updated for the 28-point attacker, walls ×0.225 and target 63% (`prototype/final_scenarios_v152.txt`); S2 and S2b re-measured unchanged (33.9% / 28.4%). E7 row formatting fixed (4 cells under a 3-column header). No other check is affected.
+
 **v1.5.1 (2026-12-09):** High Ground Instinct ×0.90 (captain, Dec 9); only the B14 High Ground value was re-measured, no band changed.
 
 **v1.5 (2026-12-08, Piece A):** no band changed and the official B14 setup is unchanged. New info-only row **B14-info** (not counted in pass/fail). v1.5 confirmation: B5 pairs, B23 and both forts identical to v1.4 (`prototype/final_b5_b23_v15.txt`, `prototype/final_scenarios_v15.txt`).
@@ -98,17 +100,17 @@ Purpose: every balance claim in `spec.md` becomes a numbered check with a pass/f
 
 ## 6. Scenario checks (D12 decided; `scenarios.json`)
 
-Setup for S1-S2 follows `scenarios.json` exactly: the garrison (side B) is a random legal 10-point army with a uniform stance and the base officer from §1. The attacker is built by `battle.ai_general` at 14 points, with the officer = garrison officer + uniform(−10, +10) and the stance uniform over `allowed_stances`. Messengers are used as in the spec (the prototype did not simulate them).
+Setup for S1-S2 follows `scenarios.json` exactly: the garrison (side B) is a random legal 10-point army with a uniform stance and the base officer from §1. The attacker is built by `battle.ai_general` at the scenario's `attacker.point_budget` (28 points for Hold the Fort in v1.5.2, 14 for Last Stand), with the officer = garrison officer + uniform(−10, +10) and the stance uniform over `allowed_stances`. Messengers are used as in the spec (the prototype did not simulate them).
 
 | ID | Question | Setup | Pass threshold | Prototype |
 |---|---|---|---|---|
-| S1 | Is Hold the Fort on target? | 20k seeded scenario battles | defender wins 44.0-50.0% (target 47%) | 46.5% (v1.4, 24k runs; walls ×0.68) |
-| S1b | Hold the Fort with a weaker officer | S1 with the garrison officer −10 on every visible stat | 36-45% (reported, so the proving ground is not hopeless) | 39.8% |
+| S1 | Is Hold the Fort on target? | 20k seeded scenario battles (28-point attacker, walls ×0.225) | defender wins 60.0-66.0% (target 63%; v1.5.2, was 44-50% / 47%) | 63.4% ±0.6 (v1.5.2, 24k runs; seeds 63.8 / 63.9 / 62.5) |
+| S1b | Hold the Fort with a weaker officer | S1 with the garrison officer −10 on every visible stat | 55-65% (reported, so the proving ground is not hopeless; v1.5.2, was 36-45%) | 60.0% ±1.1 (8k runs) |
 | S2 | Is Last Stand on target? | 20k seeded scenario battles | defender wins 32.0-38.0% (target 35%) | 33.9% (v1.4, 24k runs; walls ×0.735) |
 | S2b | Last Stand with a weaker officer | S2 with the garrison officer −10 | 25-34% (reported) | 28.4% |
-| S2c | Is Last Stand harder than Hold the Fort? | S1 and S2 results | S2 rate ≤ S1 rate − 8 points | 12.6 points apart |
-| S3 | Is each Wisdom multiplier right? | static check plus 1k scripted scenario wins and losses | `wisdom_win_mult == round(min(2, 0.5 / target), 2)` for every scenario (1.06 and 1.43); a win's Wisdom gain = the normal gain × the multiplier (±1e-9); a loss uses the normal ×1.25 with no scenario multiplier | 1.06 / 1.43 |
-| S3b | Is a scenario a Wisdom farm? | S1 and S2 rates with the S3 rule; expected Wisdom per taken scenario assignment vs a 50% ranked battle at the same officer state (win ×1.0, loss ×1.25) | each scenario ≤ +20% (reported; scenarios give fewer wins toward rank, which offsets it) | +3% / +17% (v1.4: +3.3% / +16.5%) |
+| S2c | Is Last Stand harder than Hold the Fort? | S1 and S2 results | S2 rate ≤ S1 rate − 8 points | 29.5 points apart (63.4% vs 33.9%; v1.5.2, was 12.6) |
+| S3 | Is each Wisdom multiplier right? | static check plus 1k scripted scenario wins and losses | `wisdom_win_mult == round(min(2, 0.5 / target), 2)` for every scenario (0.79 and 1.43 in v1.5.2); a win's Wisdom gain = the normal gain × the multiplier (±1e-9); a loss uses the normal ×1.25 with no scenario multiplier | 0.79 / 1.43 |
+| S3b | Is a scenario a Wisdom farm? | S1 and S2 rates with the S3 rule; expected Wisdom per taken scenario assignment vs a 50% ranked battle at the same officer state (win ×1.0, loss ×1.25) | each scenario ≤ +20% (reported; scenarios give fewer wins toward rank, which offsets it) | −15% / +17% (v1.5.2: −14.8% / +16.5%; v1.4 was +3.3% / +16.5%) |
 | S4 | **AC-5:** is a scenario ranked only when taken from the board? | scripted account, 1 day: (a) take a scenario assignment from the board; (b) play the same scenario again from the scenario menu, 5 times; (c) play the other scenario from the menu without a board option; (d) after the 3 daily battles are used, play any scenario from the menu | PASS only if all hold: (a) uses exactly 1 ranked battle (count 3 → 2) and changes the officer record (Wisdom × `wisdom_win_mult` on a win, battles +1); (b), (c) and (d) leave the ranked-battle count unchanged and the officer record hash byte-identical, and are logged as `replay`; (d) is allowed (replays are never refused). Any deviation fails | n/a (design) |
 | S5 | Does the objective resolve correctly? | 10k scenario battles | no scenario battle reaches the timeout; every defender win has reason `objective` or `rout`; a battle where the defender routs is always an attacker win; logs are deterministic (B1 rules) | n/a (design) |
 | S6 | Do scenario modifiers leak into normal battles? | B-suite fixtures with `scenario = null` | byte-identical logs with and without `scenarios.json` loaded | identical (prototype +20 edge still 64.0%) |

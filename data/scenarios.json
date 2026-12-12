@@ -1,7 +1,7 @@
 {
   "_note": "Single source of truth for Line of Command V1 balance numbers. spec.md quotes these values; if they disagree, this file wins and spec.md is the bug.",
   "version": "1.5",
-  "status": "DECIDED 2026-11-22 (captain): Hold the Fort in V1 at a 47% target (band 44-50%); the Systems Designer added Last Stand at 35% (band 32-38%) as a harder step.",
+  "status": "DECIDED 2026-11-22 (captain): Hold the Fort in V1 at a 47% target (band 44-50%); the Systems Designer added Last Stand at 35% (band 32-38%) as a harder step. CHANGED 2026-12-12 (captain, v1.5.2): Hold the Fort is now a 28-point attacker vs the 10-point garrison, walls x0.225, target 63% (band 60-66%); Last Stand unchanged.",
   "rules": {
     "daily": "v1.1: a scenario is played as a ranked battle only by taking a scenario assignment from the daily board (campaign.json). That uses 1 of the 3 daily ranked battles and gives normal progress (Wisdom x wisdom_win_mult on a win, skills, attribute roll, rank counts, reveals, breeding-eligibility count). Every other scenario play is a replay: free, unlimited, no progress, no battle used.",
     "replays_free": true,
@@ -12,7 +12,7 @@
     "hold_the_fort": {
       "id": "hold_the_fort",
       "name": "Hold the Fort",
-      "blurb": "A young officer and a small garrison hold a stone fort against the vanguard of a much larger column. Real forts were stormed at three to six attackers per defender; you face the leading brigade, and the rest of the column is still on the road.",
+      "blurb": "A young officer and a small garrison hold a stone fort against nearly three times their number. Real forts were stormed at about three to one and the attack often failed; behind good walls, you should hold.",
       "terrain": "open_field",
       "open_to_ranks": [
         "lieutenant",
@@ -26,7 +26,7 @@
         "reserve_and_messenger": "as in ranked battles",
         "holds_position": true,
         "fire_mult": 1.15,
-        "damage_taken_mult": 0.68,
+        "damage_taken_mult": 0.225,
         "morale_loss_mult": 0.85,
         "ai_formation_bias": {
           "wide_line": 0.05,
@@ -38,7 +38,7 @@
       "attacker": {
         "side": "A",
         "who": "AI (battle.ai_general rules)",
-        "point_budget": 14,
+        "point_budget": 28,
         "allowed_stances": [
           "aggressive",
           "balanced"
@@ -58,16 +58,16 @@
         "attacker_loss_fraction": 0.4,
         "check": "after the rout check (tick step 5); a defender rout is checked first"
       },
-      "historical_odds_note": "text only (v1.3): real assaults came at about 3-6 attackers per defender (Yorktown Redoubt 10, 1781, about 6:1 and taken; Fort Wagner, 1863, about 2.8:1 and repulsed). The battle itself stays 14 vs 10 points; the briefing and narration tell the larger odds as story. Literal 3:1 would need walls x0.23 and a 30-point attacker (historian-assessment.md).",
+      "historical_odds_note": "v1.5.2 (captain, Dec 12, 2026): the battle is now 28 vs 10 points (2.8:1, as at Fort Wagner, 1863, repulsed) with walls x0.225, so the defender usually wins (target 63%, band 60-66%). Real assaults came at about 3-6 attackers per defender (Yorktown Redoubt 10, 1781, about 6:1 and taken).",
       "balance": {
-        "target_defender_win_rate": 0.47,
+        "target_defender_win_rate": 0.63,
         "qa_band": [
-          0.44,
-          0.5
+          0.6,
+          0.66
         ]
       },
       "rewards": {
-        "wisdom_win_mult": 1.06,
+        "wisdom_win_mult": 0.79,
         "formula": "min(2, 0.5 / target_defender_win_rate), applied to Wisdom gain on a win only; a loss uses the normal x1.25"
       }
     },
