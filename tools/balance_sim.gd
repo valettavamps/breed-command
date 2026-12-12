@@ -82,6 +82,8 @@ func _main() -> int:
 		return _finish("ac1", _build_ac1())
 	if suite == "ac2":
 		return _finish("ac2", _build_ac2())
+	if suite == "ac3":
+		return _finish("ac3", [_run_b8(), _run_b19(), _run_b20(), _run_b21(), _run_b22()])
 	if suite == "CLK":
 		return _finish("CLK", [_run_clk()])
 	if suite == "ac6":
@@ -401,10 +403,14 @@ func _army(officer: Dictionary, units: Dictionary, stance: String, side_name: St
 	return Records.army(body)
 
 
-func _fight(res, check_id: String, trial: int, oa: Dictionary, ob: Dictionary, ua: Dictionary, ub: Dictionary, sa: String, sb: String, terr: String, fa = null, fb = null, scenario = null, want_log: bool = false, reserve_a = null, reserve_b = null):
+func _fight(res, check_id: String, trial: int, oa: Dictionary, ob: Dictionary, ua: Dictionary, ub: Dictionary, sa: String, sb: String, terr: String, fa = null, fb = null, scenario = null, want_log: bool = false, reserve_a = null, reserve_b = null, msg_a = null, msg_b = null):
 	var seed := HashUtil.hash32(master, check_id, trial)
 	var army_a := _army(oa, ua, sa, "Blues", fa, reserve_a)
 	var army_b := _army(ob, ub, sb, "Reds", fb, reserve_b)
+	if msg_a != null:
+		army_a["messenger"] = msg_a
+	if msg_b != null:
+		army_b["messenger"] = msg_b
 	return res.resolve_battle(army_a, army_b, terr, seed, scenario, want_log)
 
 
@@ -553,6 +559,16 @@ func _one_check(suite: String):
 		return _run_b6()
 	if suite == "B7":
 		return _run_b7()
+	if suite == "B8":
+		return _run_b8()
+	if suite == "B19":
+		return _run_b19()
+	if suite == "B20":
+		return _run_b20()
+	if suite == "B21":
+		return _run_b21()
+	if suite == "B22":
+		return _run_b22()
 	if suite == "B9":
 		return _run_b9()
 	if suite == "B10":
@@ -892,6 +908,322 @@ func _run_b7() -> Dictionary:
 			if rate < _lo("B7") or rate > _hi("B7"):
 				ok = false
 	return _pack("B7", "stance_matrix", cells, {"min": _lo("B7"), "max": _hi("B7")}, ok, _span(n))
+
+
+func _run_b8() -> Dictionary:
+	print("B8")
+	var n := _nh()
+	var smart := _msg_rate("B8smart", "smart_none", n)
+	var blind := _msg_rate("B8blind", "smart_blind", n)
+	var reserves := _msg_rate("B8res", "reserves_none", n)
+	var third := "ab".length()
+	var ok := _in_band(smart, "B8", 0) and _in_band(blind, "B8", 1) and _in_band(reserves, "B8", third)
+	return _pack("B8", "messenger_worth", {"smart_vs_none": smart, "smart_vs_blind": blind, "reserves_vs_none": reserves}, {"smart_vs_none": [_lo("B8", 0), _hi("B8", 0)], "smart_vs_blind": [_lo("B8", 1), _hi("B8", 1)], "reserves_vs_none": [_lo("B8", third), _hi("B8", third)]}, ok, _span(n))
+
+
+func _run_b19() -> Dictionary:
+	print("B19")
+	var n := _plan_n("B19")
+	var bad := 0
+	var action := str(data.parsed["messenger"]["standing_order"]["ui_default_for_new_players"]["action"])
+	for i in _each(n):
+		if int(i) % _nc() == 0:
+			print("B19 ", i)
+		var rng := _rng("B19", int(i))
+		var officer := _officer(rng, budget)
+		var ua := _comp(rng, budget)
+		var ub := _comp(rng, budget)
+		var sa := _pick(rng, data.stance_ids)
+		var sb := _pick(rng, data.stance_ids)
+		var terr := _pick(rng, data.terrain_ids)
+		var orig: Dictionary = _fight(resolver, "B19", int(i), officer, officer.duplicate(true), ua, ub, sa, sb, terr, null, null, null, true)
+		var ticks: Array = orig["log"]["ticks"]
+		if ticks.is_empty():
+			bad += 1
+			continue
+		var t := rng.randi_range(1, ticks.size())
+		var msg := {"standing_order": null, "live_send_tick": t, "live_action": action}
+		var again: Dictionary = _fight(resolver, "B19", int(i), officer, officer.duplicate(true), ua, ub, sa, sb, terr, null, null, null, true, null, null, msg, null)
+		if not _seam(orig["log"]["ticks"], again["log"]["ticks"], t):
+			bad += 1
+	var ok := bad == 0
+	return _pack("B19", "live_click_seam", float(_span(n) - bad) / float(_span(n)), {"identical": 1.0}, ok, _span(n), {"mismatches": bad})
+
+
+func _run_b20() -> Dictionary:
+	print("B20")
+	var n := _plan_n("B20")
+	var bad := 0
+	var standing: Dictionary = data.parsed["messenger"]["standing_order"]["ui_default_for_new_players"]
+	var rally := str(standing["action"])
+	var reserves := "commit_reserves"
+	for i in _each(n):
+		if int(i) % _nc() == 0:
+			print("B20 ", i)
+		var rng := _rng("B20", int(i))
+		var officer := _officer(rng, budget)
+		var ua := _comp(rng, budget)
+		var ub := _comp(rng, budget)
+		var sa := _pick(rng, data.stance_ids)
+		var sb := _pick(rng, data.stance_ids)
+		var terr := _pick(rng, data.terrain_ids)
+		var plain: Dictionary = _fight(resolver, "B20", int(i), officer, officer.duplicate(true), ua, ub, sa, sb, terr, null, null, null, true)
+		var seen: Array = plain["log"]["ticks"]
+		var length := seen.size()
+		if length < 1:
+			bad += 1
+			continue
+		var hi := length
+		if _battle_over(seen[length - 1]):
+			hi = length - 1
+		if hi < 1:
+			var stalled := {"standing_order": standing, "live_send_tick": 1, "live_action": rally}
+			var early: Dictionary = _fight(resolver, "B20", int(i), officer, officer.duplicate(true), ua, ub, sa, sb, terr, null, null, null, true, null, null, stalled, stalled)
+			if not _sends(early["log"], "A").is_empty() or not _sends(early["log"], "B").is_empty():
+				bad += 1
+			continue
+		var live_t := rng.randi_range(1, hi)
+		var live_action := rally if rng.randf() < data.half else reserves
+		var stand_only := {"standing_order": standing, "live_send_tick": null, "live_action": null}
+		var shadow: Dictionary = _fight(resolver, "B20", int(i), officer, officer.duplicate(true), ua, ub, sa, sb, terr, null, null, null, true, null, null, stand_only, stand_only)
+		var both := {"standing_order": standing, "live_send_tick": live_t, "live_action": live_action}
+		var mixed: Dictionary = _fight(resolver, "B20", int(i), officer, officer.duplicate(true), ua, ub, sa, sb, terr, null, null, null, true, null, null, both, both)
+		if not _conflict_ok(shadow["log"], mixed["log"], "A", live_t) or not _conflict_ok(shadow["log"], mixed["log"], "B", live_t):
+			bad += 1
+	var ok := bad == 0
+	return _pack("B20", "first_trigger_wins", float(_span(n) - bad) / float(_span(n)), {"identical": 1.0}, ok, _span(n), {"mismatches": bad})
+
+
+func _run_b21() -> Dictionary:
+	print("B21")
+	var n := _plan_n("B21")
+	var bad := 0
+	if Records.live_messenger_input("rewatch") or not Records.live_messenger_input("first"):
+		bad = _span(n)
+	for i in _each(n):
+		if bad >= _span(n):
+			break
+		var rng := _rng("B21", int(i))
+		var officer := _officer(rng, budget)
+		var ua := _comp(rng, budget)
+		var ub := _comp(rng, budget)
+		var first: Dictionary = _fight(resolver, "B21", int(i), officer, officer.duplicate(true), ua, ub, _pick(rng, data.stance_ids), _pick(rng, data.stance_ids), _pick(rng, data.terrain_ids), null, null, null, true)
+		var second: Dictionary = _fight(resolver, "B21", int(i), officer, officer.duplicate(true), ua, ub, first["log"]["setup"]["A"]["stance"], first["log"]["setup"]["B"]["stance"], str(first["log"]["terrain"]), null, null, null, true)
+		if HashUtil.sha256_text(HashUtil.json_text(first["log"])) != HashUtil.sha256_text(HashUtil.json_text(second["log"])):
+			bad += 1
+	var ok := bad == 0
+	return _pack("B21", "rewatch_fixed", float(max(0, _span(n) - bad)) / float(_span(n)), {"identical": 1.0, "rewatch_input": false}, ok, _span(n), {"mismatches": bad})
+
+
+func _run_b22() -> Dictionary:
+	print("B22")
+	var spec: Dictionary = data.parsed["messenger"]["standing_order"]["conditions"]
+	var per := int(float(plan["cell"]) / float("0123456789".length()))
+	if per < 1:
+		per = 1
+	var bad := 0
+	var total := 0
+	var rally := str(data.parsed["messenger"]["standing_order"]["ui_default_for_new_players"]["action"])
+	for cond in spec.keys():
+		for which in ["min", "default", "max"]:
+			var value := float(spec[cond][which])
+			var msg := {"standing_order": {"action": rally, "condition": str(cond), "value": value}, "live_send_tick": null, "live_action": null}
+			for i in _each(per):
+				var rng := _rng("B22_%s_%s" % [str(cond), which], int(i))
+				var officer := _officer(rng, budget)
+				var ua := _comp(rng, budget)
+				var ub := _comp(rng, budget)
+				var out: Dictionary = _fight(resolver, "B22_%s_%s" % [str(cond), which], int(i), officer, officer.duplicate(true), ua, ub, _pick(rng, data.stance_ids), _pick(rng, data.stance_ids), _pick(rng, data.terrain_ids), null, null, null, true, _inf_hold(ua), _inf_hold(ub), msg, null)
+				total += 1
+				if not _send_matches(out["log"], str(cond), value):
+					bad += 1
+	var ok := bad == 0
+	return _pack("B22", "standing_conditions", float(total - bad) / float(max(1, total)), {"identical": 1.0}, ok, total, {"mismatches": bad})
+
+
+func _msg_rate(tag: String, kind: String, n: int) -> float:
+	var total := 0.0
+	for i in _each(n):
+		if int(i) % _nc() == 0:
+			print(tag, " ", i)
+		total += _msg_score(tag, int(i), kind)
+	return total / float(_span(n))
+
+
+func _msg_score(tag: String, trial: int, kind: String) -> float:
+	var rng := _rng(tag, trial)
+	var officer := _officer(rng, budget)
+	var ua := _comp(rng, budget)
+	var ub := _comp(rng, budget)
+	var sa := _pick(rng, data.stance_ids)
+	var sb := _pick(rng, data.stance_ids)
+	var terr := _pick(rng, data.terrain_ids)
+	var tick := _blind_tick()
+	var msg_a = null
+	var msg_b = null
+	if kind == "smart_blind":
+		msg_a = _smart_msg()
+		msg_b = _fixed_msg("rally", tick)
+	elif kind == "reserves_none":
+		msg_a = _fixed_msg("commit_reserves", tick)
+	else:
+		msg_a = _smart_msg()
+	var out: Dictionary = _fight(resolver, tag, trial, officer, officer.duplicate(true), ua, ub, sa, sb, terr, null, null, null, false, _inf_hold(ua), _inf_hold(ub), msg_a, msg_b)
+	return _score(out, "A")
+
+
+func _smart_msg() -> Dictionary:
+	var order: Dictionary = data.parsed["messenger"]["standing_order"]["ui_default_for_new_players"].duplicate(true)
+	return {"standing_order": order, "live_send_tick": null, "live_action": null}
+
+
+func _fixed_msg(action: String, tick: int) -> Dictionary:
+	return {"standing_order": {"action": action, "condition": "tick_reached", "value": tick}, "live_send_tick": null, "live_action": null}
+
+
+func _blind_tick() -> int:
+	var text := FileAccess.get_file_as_string("res://docs/spec/v1/sim-plan.md")
+	var at := text.find("send_tick")
+	return int(Tables._numbers(text.substr(at))[0])
+
+
+func _inf_hold(units: Dictionary) -> Dictionary:
+	var inf := int(units.get("infantry", 0))
+	var held: int = officers.round_half(float(inf) * float(plan["reserve_frac"]))
+	if held > inf:
+		held = inf
+	if held < 0:
+		held = 0
+	return {"infantry": held, "cavalry": 0, "cannon": 0}
+
+
+func _plan_n(check_id: String) -> int:
+	var text := Tables._expand_k(str(plan["rows"][check_id]["setup"]))
+	var nums: Array = Tables._numbers(text)
+	var n := 1
+	for value in nums:
+		if int(value) > n:
+			n = int(value)
+	return _sized(n)
+
+
+func _in_band(rate: float, check_id: String, idx: int) -> bool:
+	return rate >= _lo(check_id, idx) and rate <= _hi(check_id, idx)
+
+
+func _seam(orig: Array, again: Array, t: int) -> bool:
+	if orig.size() < t or again.size() < t:
+		return false
+	for i in t:
+		var a: Dictionary = orig[i]
+		var b: Dictionary = again[i]
+		if float(a["distance"]) != float(b["distance"]):
+			return false
+		if HashUtil.json_text(a["state"]) != HashUtil.json_text(b["state"]):
+			return false
+		if i < t - 1 and HashUtil.json_text(a["events"]) != HashUtil.json_text(b["events"]):
+			return false
+		if i == t - 1 and not _click_only(a["events"], b["events"]):
+			return false
+	return true
+
+
+func _click_only(old: Array, new: Array) -> bool:
+	var kept: Array = []
+	for ev in new:
+		var kind := str(ev.get("type", ""))
+		if kind == "messenger_sent" or kind == "standing_order_cancelled" or kind == "live_click_ignored" or kind == "messenger_lost":
+			continue
+		kept.append(ev)
+	return HashUtil.json_text(old) == HashUtil.json_text(kept)
+
+
+func _conflict_ok(shadow: Dictionary, mixed: Dictionary, side: String, live_t: int) -> bool:
+	var stand_tick := _send_tick(shadow, side)
+	var sends := _sends(mixed, side)
+	if sends.size() != 1:
+		return false
+	var sent: Dictionary = sends[0]
+	var use_live := true
+	if stand_tick > 0 and stand_tick < live_t:
+		use_live = false
+	var expect := live_t if use_live else stand_tick
+	if int(sent["tick"]) != expect:
+		return false
+	var source := str(sent["source"])
+	if use_live and source != "live_click":
+		return false
+	if not use_live and source != "standing_order":
+		return false
+	var want := "standing_order_cancelled" if use_live else "live_click_ignored"
+	return _has_event(mixed, side, want)
+
+
+func _send_tick(log: Dictionary, side: String) -> int:
+	var found := _sends(log, side)
+	if found.is_empty():
+		return 0
+	return int(found[0]["tick"])
+
+
+func _sends(log: Dictionary, side: String) -> Array:
+	var out: Array = []
+	for tick in log["ticks"]:
+		for ev in tick["events"]:
+			if str(ev.get("type", "")) == "messenger_sent" and str(ev.get("side", "")) == side:
+				out.append({"tick": int(tick["t"]), "source": str(ev.get("source", "")), "action": str(ev.get("action", ""))})
+	return out
+
+
+func _has_event(log: Dictionary, side: String, kind: String) -> bool:
+	for tick in log["ticks"]:
+		for ev in tick["events"]:
+			if str(ev.get("type", "")) == kind and str(ev.get("side", "")) == side:
+				return true
+	return false
+
+
+func _send_matches(log: Dictionary, cond: String, value: float) -> bool:
+	var s0 := _setup_strength(log["setup"]["A"])
+	var first := 0
+	for tick in log["ticks"]:
+		if _battle_over(tick):
+			continue
+		if _cond_holds(tick, cond, value, s0):
+			first = int(tick["t"])
+			break
+	return _send_tick(log, "A") == first
+
+
+func _battle_over(tick: Dictionary) -> bool:
+	for ev in tick["events"]:
+		var kind := str(ev.get("type", ""))
+		if kind == "rout" or kind == "battle_end_win" or kind == "battle_end_draw" or kind == "scenario_held" or kind == "scenario_losses_reached":
+			return true
+	return false
+
+
+func _cond_holds(tick: Dictionary, cond: String, value: float, s0: float) -> bool:
+	var state: Dictionary = tick["state"]
+	if cond == "morale_below":
+		return float(state["A"]["morale"]) < value
+	if cond == "enemy_morale_below":
+		return float(state["B"]["morale"]) < value
+	if cond == "tick_reached":
+		return float(tick["t"]) >= value
+	if cond == "strength_below_pct":
+		var hundred := float("0123456789".length() * "0123456789".length())
+		return float(state["A"]["strength"]) < (value / hundred) * s0
+	return false
+
+
+func _setup_strength(block: Dictionary) -> float:
+	var total := 0.0
+	for i in data.unit_ids.size():
+		var id := str(data.unit_ids[i])
+		var men := int(block["troops"].get(id, 0)) + int(block["reserve"].get(id, 0))
+		total += float(men) * float(data.toughness[i])
+	return total
 
 
 func _run_b9() -> Dictionary:

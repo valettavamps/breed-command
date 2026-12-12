@@ -36,3 +36,9 @@ static func save_file(clock_state: Dictionary, officers: Array, armies: Array) -
 
 static func battle_log_version() -> int:
 	return SAVE_VERSION
+
+
+# Live messenger clicks exist only on the first viewing. Re-watches replay
+# the stored inputs and do not take a new click.
+static func live_messenger_input(viewing: String) -> bool:
+	return viewing == "first"
