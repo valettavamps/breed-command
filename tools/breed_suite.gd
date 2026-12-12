@@ -18,7 +18,7 @@ func _init(sim) -> void:
 func build() -> Array:
 	return [
 		run_r1(), run_r2(), run_r3(), run_r4(), run_r4b(), run_r5(),
-		run_r6(), run_r7(), run_r9(), run_r10(), run_limits(),
+		run_r6(), run_r7(), run_r8(), run_r9(), run_r10(), run_d7(), run_limits(),
 	]
 
 
@@ -319,6 +319,177 @@ func run_r7() -> Dictionary:
 			ok = false
 		rows[str(key)] = {"shift": shift, "sd": got["sd"], "base_sd": base["sd"], "sd_gap": sd_gap}
 	return host._pack("R7", "inbreeding_shift", rows, {"tolerance": tol}, ok, n, {})
+
+
+func run_r8() -> Dictionary:
+	print("R8")
+	var pairs: Array = _table_pairs()
+	var n := _r8_children()
+	var tol := 0.0
+	for row in _bands("R8"):
+		if bool(row["pm"]):
+			tol = float(row["value"])
+	var marks: Array = host.data.parsed["breeding"]["preview"]["show_percentiles"]
+	var hid := int(host.data.parsed["attributes"]["hidden"]["new_officer"]["mean"])
+	var focus := str(host.data.innate_ids[0])
+	var rows := {}
+	var ok := true
+	for pair in pairs:
+		var left: Dictionary = host.breeding.shaped("L", int(pair[0]), hid)
+		var right: Dictionary = host.breeding.shaped("R", int(pair[1]), hid)
+		var view: Dictionary = host.breeding.preview(left, right, {})
+		var samples := {}
+		for id in host.data.innate_ids:
+			samples[str(id)] = []
+		for trial in n:
+			var child: Dictionary = host.breeding.conceive(left, right, _seed("R8-%s-%s" % [str(pair[0]), str(pair[1])], trial), {}, "c")
+			for id in host.data.innate_ids:
+				(samples[str(id)] as Array).append(int(child["attrs"][id]))
+		var shown := {}
+		var real := {}
+		for mark in marks:
+			var pred := int(view["attributes"][focus][int(mark)])
+			var emp := _order_stat(samples[focus], float(mark))
+			shown[int(mark)] = pred
+			real[int(mark)] = emp
+			if abs(float(emp) - float(pred)) > tol:
+				ok = false
+			for id in host.data.innate_ids:
+				var pred_i := int(view["attributes"][str(id)][int(mark)])
+				var emp_i := _order_stat(samples[str(id)], float(mark))
+				if abs(float(emp_i) - float(pred_i)) > tol:
+					ok = false
+		rows["%s/%s" % [str(pair[0]), str(pair[1])]] = {"preview": shown, "real": real}
+	return host._pack("R8", "preview_vs_children", rows, {"within": tol, "children": n}, ok, n, {})
+
+
+func run_d7() -> Dictionary:
+	print("D7")
+	var spec := FileAccess.get_file_as_string("res://docs/spec/v1/spec.md")
+	var shown_name := _phrase_after(spec, "grandson shows ", " but")
+	var carried_name := _phrase_after(spec, "really carries ", ".")
+	var known_line := _quoted_after(spec, "card says")
+	var unknown_line := _quoted_after(spec, "would say")
+	var shown_id := _id_named(shown_name)
+	var carried_id := _id_named(carried_name)
+	var partner := ""
+	for id in host.data.strength_ids:
+		if str(host.data.trait_by_id[str(id)]["dominance"]) == "dominant" and str(id) != shown_id:
+			partner = str(id)
+			break
+	var level := int(host.data.parsed["attributes"]["innate"]["new_officer"]["mean"])
+	var hid := int(host.data.parsed["attributes"]["hidden"]["new_officer"]["mean"])
+	var known: Dictionary = _carrier_family(level, hid, shown_id, carried_id, partner, true)
+	var unknown: Dictionary = _carrier_family(level, hid, shown_id, carried_id, partner, false)
+	var slot := "strength"
+	var ped: Dictionary = known["ped"]
+	var card: String = host.breeding.carrier_text(ped["gs"], ped, slot)
+	var view: Dictionary = host.breeding.preview(ped["gs"], ped["other"], ped)
+	var odds: float = float(view["trait_odds"].get(carried_id, -1.0))
+	var at := spec.find("previews a ")
+	var pct := float(Tables._numbers(spec.substr(at))[0])
+	var ten := "0123456789".length()
+	var expect: float = pct / float(ten * ten)
+	var ghost_ok: bool = bool(ped["gm"].get("ghost", false))
+	var known_ok: bool = card == known_line and abs(odds - expect) <= host.data.tiny and ghost_ok
+	var quiet: String = host.breeding.carrier_text(unknown["ped"]["gs"], unknown["ped"], slot)
+	var unknown_ok: bool = quiet == unknown_line
+	var ok: bool = known_ok and unknown_ok
+	return host._pack("D7", "carrier_visibility", {"card": card, "unknown": quiet, "odds": odds, "ghost": ghost_ok}, {"card": known_line, "unknown": unknown_line, "odds": expect}, ok, 1, {})
+
+
+func _carrier_family(level: int, hid: int, shown_id: String, carried_id: String, partner: String, grandmother_showed: bool) -> Dictionary:
+	var gm: Dictionary = host.breeding.shaped("gm", level, hid)
+	if grandmother_showed:
+		gm["alleles"]["strength"] = [carried_id, carried_id]
+		gm["traits"]["strength"] = carried_id
+	else:
+		gm["alleles"]["strength"] = [shown_id, shown_id]
+		gm["traits"]["strength"] = shown_id
+	var bar: Dictionary = host.breeding.admit(host.breeding.empty_barracks(), gm)["barracks"]
+	bar = host.breeding.release(bar, "gm")["barracks"]
+	var parent: Dictionary = host.breeding.shaped("parent", level, hid)
+	parent["parents"] = ["gm", "other"]
+	parent["alleles"]["strength"] = [shown_id, shown_id]
+	parent["traits"]["strength"] = shown_id
+	bar = host.breeding.admit(bar, parent)["barracks"]
+	var gs: Dictionary = host.breeding.shaped("gs", level, hid)
+	gs["parents"] = ["parent", "mate"]
+	gs["alleles"]["strength"] = [shown_id, carried_id]
+	gs["traits"]["strength"] = shown_id
+	bar = host.breeding.admit(bar, gs)["barracks"]
+	var ogm: Dictionary = host.breeding.shaped("ogm", level, hid)
+	ogm["alleles"]["strength"] = [carried_id, carried_id]
+	ogm["traits"]["strength"] = carried_id
+	if not grandmother_showed:
+		ogm["alleles"]["strength"] = [shown_id, shown_id]
+		ogm["traits"]["strength"] = shown_id
+	bar = host.breeding.admit(bar, ogm)["barracks"]
+	bar = host.breeding.release(bar, "ogm")["barracks"]
+	var other: Dictionary = host.breeding.shaped("other", level, hid)
+	other["parents"] = ["ogm", "ox"]
+	other["alleles"]["strength"] = [partner, carried_id]
+	other["traits"]["strength"] = partner
+	bar = host.breeding.admit(bar, other)["barracks"]
+	var ped: Dictionary = host.breeding.pedigree(bar)
+	return {"ped": ped, "barracks": bar}
+
+
+func _table_pairs() -> Array:
+	var spec := FileAccess.get_file_as_string("res://docs/spec/v1/spec.md")
+	var rest := spec.substr(spec.find("p10 / p50 / p90"))
+	var pairs: Array = []
+	for line in rest.split("\n"):
+		if not line.begins_with("|"):
+			if pairs.size() > 0:
+				break
+			continue
+		if line.find("Parents") >= 0 or line.find("---") >= 0:
+			continue
+		var cells := line.split("|")
+		var nums: Array = Tables._numbers(str(cells[1]))
+		if nums.size() >= "ab".length():
+			pairs.append([int(nums[0]), int(nums[1])])
+	return pairs
+
+
+func _r8_children() -> int:
+	var text := Tables._expand_k(str(host.plan["rows"]["R8"]["setup"]))
+	var nums: Array = Tables._numbers(text)
+	return int(nums[nums.size() - 1])
+
+
+func _order_stat(xs: Array, mark: float) -> int:
+	var s: Array = xs.duplicate()
+	s.sort()
+	var ten := "0123456789".length()
+	var idx := int(mark / float(ten * ten) * float(s.size() - 1))
+	if idx < 0:
+		idx = 0
+	if idx >= s.size():
+		idx = s.size() - 1
+	return int(s[idx])
+
+
+func _phrase_after(text: String, start: String, stop: String) -> String:
+	var at := text.find(start)
+	var end := text.find(stop, at + start.length())
+	return text.substr(at + start.length(), end - at - start.length())
+
+
+func _quoted_after(text: String, mark: String) -> String:
+	var at := text.find(mark)
+	var q := text.find("\"", at)
+	var q2 := text.find("\"", q + 1)
+	return text.substr(q + 1, q2 - q - 1)
+
+
+func _id_named(trait_name: String) -> String:
+	for id in host.data.trait_by_id.keys():
+		var row: Dictionary = host.data.trait_by_id[id]
+		if str(row.get("name", "")) == trait_name:
+			return str(id)
+	return ""
 
 
 func run_r9() -> Dictionary:
