@@ -1,8 +1,24 @@
 # Line of Command: V1 Systems Design Spec
 
-Status: **v1.5.1, FROZEN, 2026-12-09.** v1.5 plus one number: High Ground Instinct's enemy-cannon damage on Hill goes from ×0.80 to **×0.90**, chosen by the captain on Dec 9, 2026 (`decisions.md` D15). The JSON `version` fields stay `1.5`; v1.5.1 is a changelog label only. No other number changed, and every captain decision D1-D14 is unchanged. Author: Systems Designer. Audience: Lead Dev (builds it in Godot) and the captain (John).
+Status: **v1.5.2, FROZEN, 2026-12-12.** v1.5.1 plus one scenario change: Hold the Fort now faces a 28-point attacker (2.8:1) behind walls ×0.225 and the defender usually wins (target 63%), chosen by the captain on Dec 12, 2026 (`decisions.md` D16). Last Stand is unchanged. The JSON `version` fields stay `1.5`; v1.5.2 is a changelog label only. Every captain decision D1-D15 stands (D12's Hold the Fort numbers are superseded by D16). Author: Systems Designer. Audience: Lead Dev (builds it in Godot) and the captain (John).
 
 ## Changelog
+
+**v1.5.2 (2026-12-12): Hold the Fort gets a bigger attacker. FROZEN.** The captain chose it ("Hold the Fort gets a bigger attacker, about 2.5-3x the 10-point garrison, and the defender should usually win"; Last Stand stays exactly as it is). Basis: storming a defended work in the musket era usually needed about 3:1 and often failed (Fort Wagner, 1863, 2.8:1, repulsed). JSON `version` fields stay `1.5`. Prototype estimates, not proof (`prototype/fort_hold_sweep.py`, `prototype/final_scenarios_v152.txt`; 24,000 seeded runs per rate, 8,000 for the weaker officer):
+
+| `scenarios.json → scenarios.hold_the_fort` | v1.5.1 | v1.5.2 |
+|---|---|---|
+| `attacker.point_budget` | 14 | **28** (2.8 × the 10-point garrison; composition by the same `battle.ai_general` archetype and 20% reserve rules, so about 5 of the 28 points wait in reserve) |
+| `defender.damage_taken_mult` (walls) | 0.68 | **0.225** |
+| `balance.target_defender_win_rate` / `qa_band` | 0.47 / [0.44, 0.50] | **0.63 / [0.60, 0.66]** |
+| `rewards.wisdom_win_mult` (`round(min(2, 0.5 / 0.63), 2)`) | 1.06 | **0.79** |
+| Measured defender win rate | 46.5% | **63.4% ±0.6** (seeds 63.8 / 63.9 / 62.5) |
+| Garrison officer −10 (S1b) | 39.8% | **60.0% ±1.1** |
+
+- Also text only: `blurb`, `historical_odds_note` and the file `status` line. **Last Stand is byte-identical** (14 points, walls ×0.735, 35% / band 32-38%, ×1.43) and re-measured at **33.9% ±0.6** (28.4% weaker). S2c gap: 63.4 − 33.9 = **29.5 points** (needs ≥ 8).
+- **Wisdom multiplier is below 1.0** (×0.79) because the target is above 50%, so the S3 rule pays less per win. Expected Wisdom per Hold the Fort assignment is about **−15%** against a normal 50% ranked battle (S3b cap ≤ +20% holds). The multiplier rule is unchanged; the captain can ask for a floor of ×1.00 if he does not want a scenario win to pay less than a ranked win.
+- The prototype is very sensitive to the walls here: about 6.5 points of win rate per 0.01 of walls near 63%. If QA S1 leaves the band, re-tune the walls in steps of 0.005.
+- No other check changes: scenario battles are never used by B1-B23, R, P or E checks; S4-S6, C1-C9 do not read the attacker budget or the walls value. The attacker is simply a bigger AI army (28 points) in the same engine path.
 
 **v1.5.1 (2026-12-09): High Ground Instinct ×0.80 → ×0.90. FROZEN.** The captain chose 10% less enemy cannon damage on Hill ("Go with 10% less cannon damage for High Ground Instinct.", Dec 9, 2026). With ×0.80 the trait won 63.4% of battles fought on Hill, close to a much stronger officer's edge. One JSON value changed: `traits.json → strengths[high_ground].effect.cannon_damage_taken_mult_on_terrain.hill` 0.8 → **0.9**. The JSON `version` fields stay `1.5`. Prototype estimates, not proof (20k battles per run, 95% interval shown; `prototype/sd5.py`):
 
@@ -123,7 +139,7 @@ Example (ADA): cavalry melee in Forest is ×0.80. An officer with ADA 80 makes i
 
 - **Start:** `Wisdom = INT × 0.5`.
 - **Cap:** `WisCap = min(99, 60 + 0.4 × INT)`.
-- **Growth after each ranked battle:** `gain = (1.0 + 0.02 × INT) × (1 − Wisdom / WisCap) × outcome`, where outcome is ×1.0 for a win or draw and ×1.25 for a loss. On a scenario win (a taken scenario assignment, §21-§22) the gain is also multiplied by that scenario's `wisdom_win_mult` (×1.06 Hold the Fort, ×1.43 Last Stand). Trait Vain multiplies the gain by 0.85. Wisdom never goes above WisCap.
+- **Growth after each ranked battle:** `gain = (1.0 + 0.02 × INT) × (1 − Wisdom / WisCap) × outcome`, where outcome is ×1.0 for a win or draw and ×1.25 for a loss. On a scenario win (a taken scenario assignment, §21-§22) the gain is also multiplied by that scenario's `wisdom_win_mult` (×0.79 Hold the Fort, ×1.43 Last Stand). Trait Vain multiplies the gain by 0.85. Wisdom never goes above WisCap.
 - **Battle effect:** all damage the army deals × `(1 + 0.001 × (Wisdom − 50))`. Wisdom is also part of AI insight (weight 0.3).
 
 Why: Wisdom is experience. It always grows, slows as it nears the cap, and the cap depends on INT, so clever officers keep their edge long-term. Losses teach a bit more, which softens losing streaks.
@@ -324,7 +340,7 @@ Example: a grandson shows Iron Nerve but really carries Forest Fox. His grandmot
 
 **Command size (v1.3, display text only):** the men figure is the budget spent on infantry at 100 per company; cavalry and gun sections field fewer men per point. History grew 3-10× per rank; the game keeps 10-20 points as a gameplay choice, because ranked opponents are always the same rank and the budget only sets battle size.
 
-Counts are lifetime ranked-battle totals. Skirmishes don't count. Promotion is checked after each battle. There is no demotion. Ranked opponents are always the same rank, so the bigger budget is never an edge over a weaker opponent; it only means a bigger battle. The one exception is scenario maps (§21), where a 10-point garrison faces a 14-point attacker by design.
+Counts are lifetime ranked-battle totals. Skirmishes don't count. Promotion is checked after each battle. There is no demotion. Ranked opponents are always the same rank, so the bigger budget is never an edge over a weaker opponent; it only means a bigger battle. The one exception is scenario maps (§21), where a 10-point garrison faces the scenario's attacker by design (28 points for Hold the Fort, 14 for Last Stand). Ranked armies stay capped at the General's 20 points.
 Why: rank is earned through play (a win rate of about 50%), and the Wisdom gate makes INT matter for advancement.
 Example: one officer may fight all 3 of the day's ranked battles (§22), so at a 50% win rate it reaches General in about 27-28 days (80 battles; prototype median 28, p10-p90 27-33). An INT 20 officer (Wisdom cap 68) takes much longer to reach Wisdom 65.
 
@@ -671,23 +687,23 @@ Two hand-made fort scenarios ship in V1, as a proving ground for young officers.
 | | Hold the Fort | Last Stand |
 |---|---|---|
 | Garrison (player) | 10 points, any stance, reserve and messenger as normal | same |
-| Attacker (AI) | 14 points, built by the ranked-opponent rules (§8: officer = player officer + uniform(−10, +10), archetype army, 20% reserve, standing order rally/45), stance Aggressive or Balanced only | same |
-| Walls: damage the garrison takes | **×0.68** | **×0.735** (a broken earthwork) |
+| Attacker (AI) | **28 points (v1.5.2; 2.8 × the garrison)**, built by the ranked-opponent rules (§8: officer = player officer + uniform(−10, +10), archetype army, 20% reserve, standing order rally/45), stance Aggressive or Balanced only | **14 points**, same rules |
+| Walls: damage the garrison takes | **×0.225** (v1.5.2) | **×0.735** (a broken earthwork) |
 | Garrison fire / morale loss | ×1.15 / ×0.85, and it never advances | same |
 | Garrison wins if | it holds **12 turns**, or the attacker loses **40%** of its strength, without routing first | same |
-| Target defender win rate (QA band) | **47%** (44-50%) | **35%** (32-38%) |
-| Wisdom on a win | **×1.06** | **×1.43** |
+| Target defender win rate (QA band) | **63%** (60-66%; v1.5.2) | **35%** (32-38%) |
+| Wisdom on a win | **×0.79** (v1.5.2) | **×1.43** |
 
-**Historical odds (v1.3, story only):** real forts were stormed at about 3-6 attackers per defender (Yorktown Redoubt 10, 1781, about 6:1 and taken; Fort Wagner, 1863, about 2.8:1 and repulsed). The battle stays 14 vs 10 points. The briefing, blurb and narration tell the larger odds as story: the garrison faces the vanguard of a column three times its size, and the rest is still on the road (`scenarios.<id>.blurb`, `historical_odds_note`; `narration.json → briefing_scenario`, `scenario_held`). Literal 3:1 odds would need walls ×0.23 and a 30-point attacker, beyond a General's budget, so they are deferred (§23).
+**Historical odds (v1.5.2):** real forts were stormed at about 3-6 attackers per defender and the attack often failed (Yorktown Redoubt 10, 1781, about 6:1 and taken; Fort Wagner, 1863, about 2.8:1 and repulsed). **Hold the Fort now plays at 2.8:1 (28 vs 10 points)** behind walls ×0.225, so the defender usually wins, as at Wagner. Last Stand stays 14 vs 10 and tells the larger odds as story (`scenarios.<id>.blurb`, `historical_odds_note`; `narration.json → briefing_scenario`, `scenario_held`). Literal 3:1 and 6:1 odds, and real sieges, stay deferred (§23).
 
 **Wisdom pay rule:** `wisdom_win_mult = min(2, 0.5 / target_defender_win_rate)`, rounded to 2 decimals, applied on a win only. A loss uses the normal loss multiplier (×1.25).
-Why: harder wins pay more. Losses already pay ×1.25, so the expected Wisdom per attempt is about +3% (Hold the Fort) and +17% (Last Stand) against a normal 50% ranked battle. That is capped by the 3 daily battles and offset by fewer wins toward rank, so scenarios are not a farm (QA S3b).
+Why: harder wins pay more, easier wins pay less. Losses already pay ×1.25, so the expected Wisdom per attempt is about **−15%** (Hold the Fort, v1.5.2: a win pays ×0.79 because the defender usually wins) and +17% (Last Stand) against a normal 50% ranked battle. The +20% cap (QA S3b) holds. That is capped by the 3 daily battles and offset by fewer wins toward rank, so scenarios are not a farm.
 
 **Daily rule (v1.1):** a scenario is a ranked battle only when the player takes a scenario assignment from the daily board (§22). That uses one of the 3 daily ranked battles and gives full progress: Wisdom, skills, the attribute roll, rank counts, reveals and the breeding-eligibility count. Any other play of a scenario is a **replay**: free, unlimited, no progress and no battle used (D4).
 
-**Balancing rule:** each scenario has a target win rate and a QA band, measured in simulation over random garrisons and officers (sim-plan S1-S4). If the measured rate leaves the band, re-tune only the walls `damage_taken_mult` (in the prototype each 0.01 moved it about 3 points for Hold the Fort and about 1.7 points for Last Stand).
+**Balancing rule:** each scenario has a target win rate and a QA band, measured in simulation over random garrisons and officers (sim-plan S1-S4). If the measured rate leaves the band, re-tune only the walls `damage_taken_mult` (in the prototype each 0.01 moves it about 6.5 points for Hold the Fort at 63% in v1.5.2, so use steps of 0.005, and about 1.7 points for Last Stand).
 
-Example: a Lieutenant with INT 50 and Wisdom 30 wins a Hold the Fort assignment: `gain = 2.0 × (1 − 30/80) × 1.0 × 1.06 = 1.33` Wisdom, and that day it has 2 ranked battles left.
+Example: a Lieutenant with INT 50 and Wisdom 30 wins a Hold the Fort assignment: `gain = 2.0 × (1 − 30/80) × 1.0 × 0.79 = 0.99` Wisdom (v1.5.2; a Last Stand win would pay `1.25 × 1.43 = 1.79`), and that day it has 2 ranked battles left.
 
 ---
 

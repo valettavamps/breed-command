@@ -441,6 +441,12 @@ func _growth_chance(current: int) -> float:
 	return 0.0
 
 
+func promote_if_ready(officer: Dictionary) -> Dictionary:
+	var out: Dictionary = officer.duplicate(true)
+	_promote(out)
+	return out
+
+
 func _promote(officer: Dictionary) -> void:
 	var ranks: Array = _d.parsed["ranks"]["ranks"]
 	var idx := -1
