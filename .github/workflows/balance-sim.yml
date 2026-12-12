@@ -73,6 +73,11 @@ jobs:
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac5 --master-seed 20261122 --clock 2026-11-22T12:00:00Z --local-clock 2026-11-22T12:00:00Z --net-state synced'
 
+      - name: AC-7 C1-C9
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac7 --master-seed 20261122 --clock 2026-11-23T00:05:00Z --local-clock 2026-11-23T00:05:00Z --net-state synced'
+
       - name: CLK
         if: ${{ !cancelled() }}
         shell: bash
@@ -97,6 +102,19 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite AC9 --master-seed 20261123'
+
+      - name: AC-7 map screenshot
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6
+          mkdir -p docs/qa
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            "${GODOT_BIN}" --path . --rendering-driver opengl3 --audio-driver Dummy \
+            res://viewer/campaign_map.tscn -- \
+            --out docs/qa/ac7-screen-board.png
 
       - name: AC9 screenshots
         if: ${{ !cancelled() && runner.os == 'Linux' }}
@@ -138,15 +156,21 @@ jobs:
           import pathlib, sys
           roots = sorted(pathlib.Path(".").glob("sim-out-*"))
           files = {p.name: (p / "ac1.json").read_bytes() for p in roots}
+          refs = {p.name: (p / "c_ref.json").read_bytes() for p in roots}
           names = list(files)
-          print("compared", names, "bytes", [len(files[n]) for n in names])
+          print("compared", names, "ac1", [len(files[n]) for n in names], "c_ref", [len(refs[n]) for n in names])
           base = names[0]
           ok = True
           for name in names[1:]:
               if files[name] != files[base]:
-                  print("MISMATCH", base, name)
+                  print("MISMATCH ac1", base, name)
                   ok = False
               else:
-                  print("MATCH", base, name)
+                  print("MATCH ac1", base, name)
+              if refs[name] != refs[base]:
+                  print("MISMATCH c_ref", base, name)
+                  ok = False
+              else:
+                  print("MATCH c_ref", base, name)
           sys.exit(0 if ok else 1)
           PY
