@@ -5,6 +5,7 @@ extends RefCounted
 
 const HashUtil = preload("res://scripts/hash_util.gd")
 const PortableMath = preload("res://scripts/portable_math.gd")
+const AccountDay = preload("res://scripts/account_day.gd")
 
 var _d
 var _off
@@ -24,7 +25,7 @@ func empty_barracks() -> Dictionary:
 
 
 func empty_day(day_index: int) -> Dictionary:
-	return {"day": day_index, "breeds": 0}
+	return AccountDay.empty(day_index)
 
 
 func pedigree(barracks: Dictionary) -> Dictionary:
