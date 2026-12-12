@@ -6,6 +6,7 @@ extends RefCounted
 
 const HashUtil = preload("res://scripts/hash_util.gd")
 const PortableMath = preload("res://scripts/portable_math.gd")
+const AccountDay = preload("res://scripts/account_day.gd")
 
 var _d
 
@@ -310,8 +311,32 @@ func _wisdom_after(officer: Dictionary, outcome: String, win_mult: float) -> flo
 	return next
 
 
+func empty_account_day(day_index: int) -> Dictionary:
+	return AccountDay.empty(day_index)
+
+
 func empty_training_day() -> Dictionary:
-	return {"clicks": 0, "by_officer": {}}
+	return empty_account_day(0)
+
+
+func try_ranked(officer: Dictionary, battle_result: Dictionary, seed: int, day: Dictionary) -> Dictionary:
+	var cap := int(_d.parsed["economy"]["daily_limits"]["ranked_battles_per_day"])
+	var kept_officer: Dictionary = officer.duplicate(true)
+	var kept_day: Dictionary = day.duplicate(true)
+	if int(day.get("ranked", 0)) >= cap:
+		return {"ok": false, "reason": "daily_ranked_cap", "officer": kept_officer, "day": kept_day}
+	var out := after_ranked_battle(officer, battle_result, seed)
+	var next: Dictionary = day.duplicate(true)
+	next["ranked"] = int(next.get("ranked", 0)) + 1
+	return {"ok": true, "reason": "", "officer": out, "day": next}
+
+
+func apply_battle(officer: Dictionary, battle_result: Dictionary, seed: int, day: Dictionary, mode: String) -> Dictionary:
+	if mode == "ranked":
+		return try_ranked(officer, battle_result, seed, day)
+	var kept_day: Dictionary = day.duplicate(true)
+	var out := after_battle(officer, battle_result, seed, mode)
+	return {"ok": true, "reason": mode, "officer": out, "day": kept_day}
 
 
 func train_click(officer: Dictionary, skill_id: String, day: Dictionary) -> Dictionary:
