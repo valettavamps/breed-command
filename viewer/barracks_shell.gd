@@ -2,15 +2,8 @@ extends Node2D
 ## Placeholder barracks. Colors live in ART so later art can replace them
 ## without touching the layout.
 
-const ART := {
-	"paper": Color(0.93, 0.89, 0.78),
-	"ink": Color(0.16, 0.13, 0.09),
-	"muted": Color(0.4, 0.34, 0.26),
-	"panel": Color(0.98, 0.96, 0.91),
-	"blue": Color(0.16, 0.28, 0.55),
-	"ghost": Color(0.55, 0.52, 0.48),
-	"line": Color(0.35, 0.28, 0.18),
-}
+const Palette = preload("res://viewer/placeholder_art.gd")
+const ART = Palette.ART
 const BalanceData = preload("res://scripts/balance_data.gd")
 const OfficerRecord = preload("res://scripts/officer_record.gd")
 const Breeding = preload("res://scripts/breeding.gd")
@@ -140,7 +133,7 @@ func _breed(font: Font, w: float) -> void:
 	var left := str(ids[0])
 	var right := str(ids[1])
 	_text(font, 28, 36, "Breeding preview", 22, ART["ink"], w)
-	_text(font, 28, 68, "%s  x  %s" % [session.living(left)["name"], session.living(right)["name"]], 18, ART["blue"], w)
+	_text(font, 28, 68, "%s  x  %s" % [session.display_name(session.living(left)), session.display_name(session.living(right))], 18, ART["blue"], w)
 	var view: Dictionary = session.preview_pair(left, right)
 	var marks: Array = data.parsed["breeding"]["preview"]["show_percentiles"]
 	var head := "attribute"
@@ -153,20 +146,21 @@ func _breed(font: Font, w: float) -> void:
 		var row: Dictionary = attrs[str(id)]
 		var line := str(id)
 		for mark in marks:
-			line += "    %s" % str(row[int(mark)])
+			line += "    %s" % session.show_whole(float(row[int(mark)]))
 		_text(font, 28, y, line, 16, ART["ink"], w * 0.6)
 		y += 28.0
 	y += 12.0
 	_text(font, 28, y, "Carriers", 18, ART["ink"], w)
 	y += 28.0
+	var any_known := false
 	for oid in [left, right]:
-		var lines: Array = session.carrier_lines(str(oid))
-		if lines.is_empty():
-			_text(font, 28, y, "%s: no hidden allele" % str(session.living(str(oid))["name"]), 16, ART["muted"], w)
-			y += 24.0
+		var lines: Array = session.known_carrier_lines(str(oid))
 		for line in lines:
-			_text(font, 28, y, "%s  %s" % [session.living(str(oid))["name"], str(line)], 16, ART["ink"], w)
+			any_known = true
+			_text(font, 28, y, "%s  %s" % [session.display_name(session.living(str(oid))), str(line)], 16, ART["ink"], w)
 			y += 24.0
+	if not any_known:
+		_text(font, 28, y, "No known carriers yet", 16, ART["muted"], w)
 	var odds: Dictionary = view.get("trait_odds", {})
 	_text(font, w * 0.55, 104, "Trait odds", 18, ART["ink"], w * 0.4)
 	var oy := 140.0
@@ -194,7 +188,7 @@ func _officer_card(font: Font, oid: String, x: float, y: float, w: float, ghost:
 	draw_rect(Rect2(x, y, w, 62), fill)
 	draw_rect(Rect2(x, y, 8, 62), bar)
 	var rank := _rank_name(str(who.get("rank_id", "")))
-	var label := "%s    %s    Wis %s" % [str(who.get("name", oid)), rank, str(who.get("wisdom", ""))]
+	var label := "%s    %s    Wis %s" % [session.display_name(who), rank, session.show_whole(float(who.get("wisdom", 0)))]
 	if ghost:
 		label = "ghost  " + label
 	_text(font, x + 16, y + 24, label, 16, ART["ink"], w - 24)
@@ -203,7 +197,8 @@ func _officer_card(font: Font, oid: String, x: float, y: float, w: float, ghost:
 	var table: Dictionary = data.parsed["skills"]["skills"]
 	if table.has(skill):
 		skill_name = str(table[skill].get("name", skill))
-	_text(font, x + 16, y + 48, "%s %s" % [skill_name, str(who.get("skills", {}).get(skill, ""))], 14, ART["muted"], w - 24)
+	var skill_value := float(who.get("skills", {}).get(skill, 0))
+	_text(font, x + 16, y + 48, "%s %s" % [skill_name, session.show_tenth(skill_value)], 14, ART["muted"], w - 24)
 
 
 func _rank_name(rank_id: String) -> String:

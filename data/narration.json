@@ -12,6 +12,32 @@
     "side": "{side_name}",
     "officer": "{rank} {officer_name}"
   },
+  "given_names": [
+    "Alden",
+    "Arthur",
+    "Charles",
+    "Edmund",
+    "Edward",
+    "Francis",
+    "Frederick",
+    "George",
+    "Henri",
+    "Henry",
+    "Hugh",
+    "James",
+    "John",
+    "Louis",
+    "Marcel",
+    "Peter",
+    "Philip",
+    "Pierre",
+    "Richard",
+    "Robert",
+    "Samuel",
+    "Thomas",
+    "Walter",
+    "William"
+  ],
   "templates": {
     "battle_start": [
       "{terrain_name}. {a_officer} faces {b_officer}. {a_troops} men against {b_troops}.",

@@ -6,6 +6,7 @@ const HashUtil = preload("res://scripts/hash_util.gd")
 const Records = preload("res://scripts/records.gd")
 const GameClock = preload("res://scripts/game_clock.gd")
 const AccountDay = preload("res://scripts/account_day.gd")
+const Resolver = preload("res://scripts/battle_resolver.gd")
 
 var data
 var breeding
@@ -13,8 +14,10 @@ var officers
 var clock
 var day: Dictionary = {}
 var barracks: Dictionary = {}
+var armies: Dictionary = {}
 var scope_id := ""
 var house := ""
+var last_skirmish: Dictionary = {}
 
 
 func _init(balance, breed, offs) -> void:
@@ -47,6 +50,7 @@ func document() -> Dictionary:
 		"clock": clock.to_record(),
 		"day": day.duplicate(true),
 		"barracks": barracks.duplicate(true),
+		"armies": armies.duplicate(true),
 	})
 
 
@@ -72,6 +76,9 @@ func apply_document(doc: Dictionary) -> bool:
 	clock = next
 	day = _canon((doc["day"] as Dictionary).duplicate(true))
 	barracks = _canon((doc["barracks"] as Dictionary).duplicate(true))
+	armies = {}
+	if doc.get("armies") is Dictionary:
+		armies = _canon((doc["armies"] as Dictionary).duplicate(true))
 	scope_id = str(doc.get("scope_id", ""))
 	house = str(doc.get("house", ""))
 	return true
@@ -114,6 +121,204 @@ func train(oid: String, skill_id: String) -> Dictionary:
 
 func preview_pair(left_id: String, right_id: String) -> Dictionary:
 	return breeding.preview(living(left_id), living(right_id), breeding.pedigree(barracks))
+
+
+func display_name(officer: Dictionary) -> String:
+	var names: Array = data.parsed["narration"]["given_names"]
+	if names.is_empty():
+		return str(officer.get("house", ""))
+	var idx := HashUtil.fnv32(str(officer.get("id", ""))) % names.size()
+	return str(names[idx])
+
+
+func show_whole(value: float) -> String:
+	return str(officers.round_half(value))
+
+
+func show_tenth(value: float) -> String:
+	var scale := int("10")
+	var whole: int = officers.round_half(value * float(scale))
+	var ip := int(float(whole) / float(scale))
+	var frac: int = whole - ip * scale
+	if frac < 0:
+		frac = -frac
+	return "%d.%d" % [ip, frac]
+
+
+func known_carrier_lines(oid: String) -> Array:
+	var lines: Array = []
+	for line in carrier_lines(oid):
+		var text := str(line)
+		var mark := text.find(":")
+		var body := text
+		if mark >= 0:
+			body = text.substr(mark + 1).strip_edges()
+		if body.begins_with("carries "):
+			lines.append(text)
+	return lines
+
+
+func rank_budget(oid: String) -> int:
+	var rank := str(living(oid).get("rank_id", ""))
+	return int(data.rank_budget.get(rank, 0))
+
+
+func army_for(oid: String) -> Dictionary:
+	if armies.has(oid) and armies[oid] is Dictionary:
+		return (armies[oid] as Dictionary).duplicate(true)
+	return {"units": {"infantry": 0, "cavalry": 0, "cannon": 0}, "stance": str(data.stance_ids[0])}
+
+
+func set_army(oid: String, units: Dictionary, stance: String) -> bool:
+	if not data.stance_index.has(stance):
+		return false
+	if not _army_fits(oid, units):
+		return false
+	armies[oid] = {"units": units.duplicate(true), "stance": stance}
+	return true
+
+
+func suggest_army(oid: String) -> Dictionary:
+	var budget := rank_budget(oid)
+	var units := {"infantry": 0, "cavalry": 0, "cannon": 0}
+	var cannon_cost := int(data.cost[data.cannon_i])
+	var cav_cost := int(data.cost[data.cavalry_i])
+	var inf_cost := int(data.cost[data.infantry_i])
+	var left := budget
+	if left >= cannon_cost:
+		units["cannon"] = 1
+		left -= cannon_cost
+	if left >= cav_cost:
+		units["cavalry"] = 1
+		left -= cav_cost
+	units["infantry"] = int(float(left) / float(inf_cost))
+	return units
+
+
+func skirmish(oid: String) -> Dictionary:
+	var who: Dictionary = living(oid)
+	if who.is_empty():
+		return {"ok": false, "reason": "not_living"}
+	var army: Dictionary = army_for(oid)
+	if not _army_fits(oid, army.get("units", {})):
+		return {"ok": false, "reason": "illegal_army"}
+	var before: String = officers.to_json(who)
+	var day_before := HashUtil.json_text(day)
+	var budget := rank_budget(oid)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = HashUtil.fnv32("%s|%s" % [scope_id, oid])
+	var terrain := "open_field"
+	if data.terrain_ids.find(terrain) < 0:
+		terrain = str(data.terrain_ids[0])
+	var player := who.duplicate(true)
+	player["name"] = display_name(who)
+	var foe := _offset_officer(player, rng)
+	var names: Array = data.parsed["battle"]["ai_general"]["composition_archetypes"].keys()
+	names.sort()
+	var arch := str(names[rng.randi_range(0, names.size() - 1)])
+	var foe_units: Dictionary = data.archetype_companies(arch, budget, false)
+	var stance := str(army.get("stance", data.stance_ids[0]))
+	var foe_stance := str(data.stance_ids[rng.randi_range(0, data.stance_ids.size() - 1)])
+	var msg: Dictionary = (data.parsed["battle"]["ai_general"]["messenger"] as Dictionary).duplicate(true)
+	var seed := HashUtil.hash32(0, oid, int(day.get("day", 0)))
+	var fought: Dictionary = Resolver.new(data).resolve_battle(
+		_battle_army(player, army.get("units", {}), stance, "Blues", {}, null),
+		_battle_army(foe, foe_units, foe_stance, "Reds", _reserve(foe_units, budget), msg),
+		terrain,
+		seed,
+		null,
+		true
+	)
+	fought["result"]["side"] = "A"
+	var step: Dictionary = officers.apply_battle(who, fought["result"], seed, day, _skirmish_mode())
+	var same_officer: bool = officers.to_json(step["officer"]) == before
+	var same_day := HashUtil.json_text(step["day"]) == day_before
+	last_skirmish = {
+		"ok": same_officer and same_day,
+		"winner": str(fought["result"].get("winner", "")),
+		"reason": str(fought["result"].get("reason", "")),
+		"ticks": int(fought["result"].get("ticks", 0)),
+		"name": display_name(who),
+		"unchanged": same_officer and same_day,
+	}
+	return last_skirmish
+
+
+func _army_fits(oid: String, units: Dictionary) -> bool:
+	for id in data.unit_ids:
+		if int(units.get(id, 0)) < 0:
+			return false
+	var spent: int = data.army_points(units)
+	var budget := rank_budget(oid)
+	return spent > 0 and spent <= budget and data.budget_allowed(budget, false)
+
+
+func _skirmish_mode() -> String:
+	var modes: Array = data.parsed["economy"]["unlimited_no_progress_modes"]["modes"]
+	for mode in modes:
+		if str(mode).find("skirmish") >= 0:
+			return str(mode)
+	return ""
+
+
+func _battle_army(officer: Dictionary, units: Dictionary, stance: String, side_name: String, reserve: Dictionary, messenger) -> Dictionary:
+	return Records.army({
+		"stance": stance,
+		"side_name": side_name,
+		"units": units,
+		"reserve": reserve,
+		"officer": officer,
+		"messenger": messenger,
+	})
+
+
+func _reserve(units: Dictionary, budget: int) -> Dictionary:
+	var frac := float(data.parsed["battle"]["ai_general"]["reserve_fraction"])
+	var left := int(frac * float(budget))
+	var held := {"infantry": 0, "cavalry": 0, "cannon": 0}
+	var order: Array = [
+		data.unit_ids[data.infantry_i],
+		data.unit_ids[data.cavalry_i],
+		data.unit_ids[data.cannon_i],
+	]
+	var infantry := str(order[0])
+	for uid in order:
+		var id := str(uid)
+		var idx: int = data.unit_ids.find(id)
+		var cost := int(data.cost[idx])
+		var keep := 0
+		if id == infantry:
+			keep = 1
+		while left >= cost and int(held.get(id, 0)) < int(units.get(id, 0)) - keep:
+			held[id] = int(held[id]) + 1
+			left -= cost
+	return held
+
+
+func _offset_officer(base: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var spec: Dictionary = data.parsed["ranks"]["rules"]["opponent"]["officer_offset"]
+	var offset: int = rng.randi_range(int(spec["min"]), int(spec["max"]))
+	var c: Dictionary = base.duplicate(true)
+	c["id"] = "%s-foe" % str(base.get("id", ""))
+	c["name"] = display_name(c)
+	for id in data.innate_ids:
+		c["attrs"][id] = _clamp_stat(float(c["attrs"][id]) + float(offset))
+	for id in data.skill_ids:
+		c["skills"][id] = _clamp_stat(float(c["skills"][id]) + float(offset))
+	c["wisdom"] = _clamp_stat(float(c["wisdom"]) + float(offset))
+	for id in data.hidden_ids:
+		c["hidden"][id] = rng.randi_range(int(data.parsed["attributes"]["hidden"]["min"]), int(data.parsed["attributes"]["hidden"]["max"]))
+	return c
+
+
+func _clamp_stat(value: float) -> float:
+	var lo := float(data.parsed["attributes"]["innate"]["min"])
+	var hi := float(data.parsed["attributes"]["innate"]["hard_cap"])
+	if value < lo:
+		return lo
+	if value > hi:
+		return hi
+	return value
 
 
 func carrier_lines(oid: String) -> Array:

@@ -121,6 +121,17 @@ jobs:
             res://viewer/barracks_shell.tscn -- \
             --shot all --out-dir docs/qa/m3-1
 
+      - name: M3-2 army and skirmish screenshots
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p docs/qa/m3-2
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            "${GODOT_BIN}" --path . --rendering-driver opengl3 --audio-driver Dummy \
+            res://viewer/army_yard.tscn -- \
+            --shot all --out-dir docs/qa/m3-2
+
       - name: AC-7 map screenshot
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         shell: bash

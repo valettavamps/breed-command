@@ -25,8 +25,11 @@ func _init() -> void:
 	var shown: bool = _preview(session, data)
 	var bred: bool = _breed(session, data)
 	var capped: bool = _cap(session)
-	print("stages ", trip, " ", trained, " ", shown, " ", bred, " ", capped)
-	ok = trip and trained and shown and bred and capped
+	var named: bool = _names(session, data)
+	var rounded: bool = _rounded(session)
+	var fought: bool = _skirmish(session)
+	print("stages ", trip, " ", trained, " ", shown, " ", bred, " ", capped, " ", named, " ", rounded, " ", fought)
+	ok = trip and trained and shown and bred and capped and named and rounded and fought
 	print("PLAY_SMOKE pass=", ok)
 	quit(0 if ok else 1)
 
@@ -116,3 +119,59 @@ func _cap(session) -> bool:
 		return false
 	session.pad_living(cap)
 	return session.living_count() == cap and not session.ghost_ids().is_empty()
+
+
+func _names(session, data) -> bool:
+	var names: Array = data.parsed["narration"]["given_names"]
+	for oid in session.living_ids():
+		var who: Dictionary = session.living(str(oid))
+		var label: String = session.display_name(who)
+		if label == str(who.get("id", "")) or not names.has(label):
+			print("bad name ", label)
+			return false
+		var known: Array = session.known_carrier_lines(str(oid))
+		for line in known:
+			var text := str(line)
+			if text.find("carries ") < 0 or text.find("carries:") >= 0:
+				print("bad carrier ", text)
+				return false
+		for line in session.carrier_lines(str(oid)):
+			if str(line).find("carries:") >= 0 and known.has(line):
+				print("unknown carrier shown")
+				return false
+	return true
+
+
+func _rounded(session) -> bool:
+	var oid := str(session.living_ids()[0])
+	var skill := str(session.data.skill_ids[0])
+	var raw: float = float(session.living(oid)["skills"][skill])
+	var shown: String = session.show_tenth(raw)
+	var parts: PackedStringArray = shown.split(".")
+	if parts.size() != "ab".length() or parts[1].length() != 1:
+		print("skill display ", shown)
+		return false
+	if float(session.living(oid)["skills"][skill]) != raw:
+		print("save precision changed")
+		return false
+	var wis: String = session.show_whole(float(session.living(oid)["wisdom"]))
+	return wis.find(".") < 0
+
+
+func _skirmish(session) -> bool:
+	var oid := str(session.living_ids()[0])
+	var units: Dictionary = session.suggest_army(oid)
+	var stance := str(session.data.stance_ids[0])
+	if not session.set_army(oid, units, stance):
+		print("legal army refused")
+		return false
+	var over: Dictionary = units.duplicate(true)
+	over["infantry"] = int(over.get("infantry", 0)) + session.rank_budget(oid)
+	if session.set_army(oid, over, stance):
+		print("over budget accepted")
+		return false
+	var step: Dictionary = session.skirmish(oid)
+	if not bool(step.get("unchanged", false)):
+		print("skirmish wrote ", step)
+		return false
+	return bool(step.get("ok", false))
