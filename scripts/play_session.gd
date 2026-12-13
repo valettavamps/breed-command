@@ -7,6 +7,8 @@ const Records = preload("res://scripts/records.gd")
 const GameClock = preload("res://scripts/game_clock.gd")
 const AccountDay = preload("res://scripts/account_day.gd")
 const Resolver = preload("res://scripts/battle_resolver.gd")
+const Board = preload("res://scripts/campaign_board.gd")
+const Civil = preload("res://scripts/civil_time.gd")
 
 var data
 var breeding
@@ -18,6 +20,7 @@ var armies: Dictionary = {}
 var scope_id := ""
 var house := ""
 var last_skirmish: Dictionary = {}
+var assignments
 
 
 func _init(balance, breed, offs) -> void:
@@ -27,6 +30,7 @@ func _init(balance, breed, offs) -> void:
 	clock = GameClock.new()
 	day = AccountDay.empty(0)
 	barracks = breeding.empty_barracks()
+	assignments = Board.new(data)
 
 
 func new_game(scope: String, house_name: String) -> void:
@@ -36,6 +40,7 @@ func new_game(scope: String, house_name: String) -> void:
 	clock.set_offline(0)
 	day = AccountDay.empty(clock.day_index())
 	barracks = breeding.empty_barracks()
+	assignments = Board.new(data)
 	var made: Dictionary = breeding.starter_roster(scope, house_name)
 	for who in made["officers"]:
 		var admitted: Dictionary = breeding.admit(barracks, who)
@@ -51,6 +56,7 @@ func document() -> Dictionary:
 		"day": day.duplicate(true),
 		"barracks": barracks.duplicate(true),
 		"armies": armies.duplicate(true),
+		"assignments": assignments.export_state(),
 	})
 
 
@@ -81,6 +87,9 @@ func apply_document(doc: Dictionary) -> bool:
 		armies = _canon((doc["armies"] as Dictionary).duplicate(true))
 	scope_id = str(doc.get("scope_id", ""))
 	house = str(doc.get("house", ""))
+	assignments = Board.new(data)
+	if doc.get("assignments") is Dictionary:
+		assignments.import_state(_canon((doc["assignments"] as Dictionary).duplicate(true)))
 	return true
 
 
@@ -135,6 +144,19 @@ func show_whole(value: float) -> String:
 	return str(officers.round_half(value))
 
 
+func show_hundredth(value: float) -> String:
+	var scale := int("100")
+	var whole: int = officers.round_half(value * float(scale))
+	var ip := int(float(whole) / float(scale))
+	var frac: int = whole - ip * scale
+	if frac < 0:
+		frac = -frac
+	var digits := str(frac)
+	if digits.length() < "ab".length():
+		digits = "0" + digits
+	return "%d.%s" % [ip, digits]
+
+
 func show_tenth(value: float) -> String:
 	var scale := int("10")
 	var whole: int = officers.round_half(value * float(scale))
@@ -156,6 +178,46 @@ func known_carrier_lines(oid: String) -> Array:
 		if body.begins_with("carries "):
 			lines.append(text)
 	return lines
+
+
+func use_clock(iso: String) -> void:
+	var unix := Civil.unix_from_iso(iso)
+	clock.set_synced(unix, unix)
+	var idx: int = clock.day_index()
+	if int(day.get("day", idx)) != idx:
+		day = AccountDay.empty(idx)
+		assignments = Board.new(data)
+
+
+func open_assignments() -> Dictionary:
+	var ranks: Array = []
+	for oid in living_ids():
+		var rank := str(living(str(oid)).get("rank_id", ""))
+		if rank != "" and not ranks.has(rank):
+			ranks.append(rank)
+	return assignments.open(scope_id, clock.day_index(), ranks)
+
+
+func take_assignment(oid: String, option_id: String) -> Dictionary:
+	var cap := int(data.parsed["economy"]["daily_limits"]["ranked_battles_per_day"])
+	if int(day.get("ranked", 0)) >= cap:
+		return {"ok": false, "reason": "account_cap", "ranked": int(day.get("ranked", 0))}
+	var step: Dictionary = assignments.pick(living(oid), option_id)
+	if not bool(step.get("ok", false)):
+		return step
+	day["ranked"] = int(day.get("ranked", 0)) + 1
+	return {
+		"ok": true,
+		"reason": "",
+		"option": step.get("option", {}),
+		"ranked": int(day["ranked"]),
+		"remaining": cap - int(day["ranked"]),
+	}
+
+
+func remaining_ranked() -> int:
+	var cap := int(data.parsed["economy"]["daily_limits"]["ranked_battles_per_day"])
+	return cap - int(day.get("ranked", 0))
 
 
 func rank_budget(oid: String) -> int:

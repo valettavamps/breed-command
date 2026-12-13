@@ -20,6 +20,42 @@ func _init(data) -> void:
 	_d = data
 
 
+func export_state() -> Dictionary:
+	return {
+		"day": day,
+		"snapshot": snapshot.duplicate(),
+		"board": board.duplicate(true),
+		"taken": taken.duplicate(true),
+		"by_officer": by_officer.duplicate(true),
+		"map_flags": map_flags.duplicate(true),
+		"narration": narration.duplicate(),
+		"contributions": contributions.duplicate(true),
+	}
+
+
+func import_state(state: Dictionary) -> void:
+	day = int(state.get("day", -1))
+	snapshot = state.get("snapshot", []).duplicate()
+	board = {}
+	if state.get("board") is Dictionary:
+		board = (state["board"] as Dictionary).duplicate(true)
+	taken = {}
+	if state.get("taken") is Dictionary:
+		taken = (state["taken"] as Dictionary).duplicate(true)
+	by_officer = {}
+	if state.get("by_officer") is Dictionary:
+		by_officer = (state["by_officer"] as Dictionary).duplicate(true)
+	map_flags = {}
+	if state.get("map_flags") is Dictionary:
+		map_flags = (state["map_flags"] as Dictionary).duplicate(true)
+	narration = []
+	if state.get("narration") is Array:
+		narration = (state["narration"] as Array).duplicate()
+	contributions = []
+	if state.get("contributions") is Array:
+		contributions = (state["contributions"] as Array).duplicate(true)
+
+
 func open(scope_id: String, day_index: int, rank_ids: Array) -> Dictionary:
 	if day == day_index and not board.is_empty():
 		return board.duplicate(true)
