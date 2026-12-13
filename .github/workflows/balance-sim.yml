@@ -78,6 +78,11 @@ jobs:
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac7 --master-seed 20261122 --clock 2026-11-23T00:05:00Z --local-clock 2026-11-23T00:05:00Z --net-state synced'
 
+      - name: M3-1 barracks smoke
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/play_smoke.gd'
+
       - name: CLK
         if: ${{ !cancelled() }}
         shell: bash
@@ -102,6 +107,19 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite AC9 --master-seed 20261123'
+
+      - name: M3-1 barracks screenshots
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6
+          mkdir -p docs/qa/m3-1
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            "${GODOT_BIN}" --path . --rendering-driver opengl3 --audio-driver Dummy \
+            res://viewer/barracks_shell.tscn -- \
+            --shot all --out-dir docs/qa/m3-1
 
       - name: AC-7 map screenshot
         if: ${{ !cancelled() && runner.os == 'Linux' }}
