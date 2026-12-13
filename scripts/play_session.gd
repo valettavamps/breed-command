@@ -21,6 +21,7 @@ var scope_id := ""
 var house := ""
 var last_skirmish: Dictionary = {}
 var assignments
+var archive: Array = []
 
 
 func _init(balance, breed, offs) -> void:
@@ -57,6 +58,7 @@ func document() -> Dictionary:
 		"barracks": barracks.duplicate(true),
 		"armies": armies.duplicate(true),
 		"assignments": assignments.export_state(),
+		"archive": archive.duplicate(true),
 	})
 
 
@@ -90,6 +92,9 @@ func apply_document(doc: Dictionary) -> bool:
 	assignments = Board.new(data)
 	if doc.get("assignments") is Dictionary:
 		assignments.import_state(_canon((doc["assignments"] as Dictionary).duplicate(true)))
+	archive = []
+	if doc.get("archive") is Array:
+		archive = _canon((doc["archive"] as Array).duplicate(true))
 	return true
 
 
@@ -205,19 +210,132 @@ func take_assignment(oid: String, option_id: String) -> Dictionary:
 	var step: Dictionary = assignments.pick(living(oid), option_id)
 	if not bool(step.get("ok", false)):
 		return step
-	day["ranked"] = int(day.get("ranked", 0)) + 1
+	var option: Dictionary = step.get("option", {})
+	var fought: Dictionary = _fight_ranked(oid, option)
+	var ranked: Dictionary = officers.try_ranked(living(oid), fought["result"], int(fought["seed"]), day)
+	if not bool(ranked.get("ok", false)):
+		return ranked
+	barracks["living"][oid] = ranked["officer"]
+	day = ranked["day"]
+	archive.append({
+		"option_id": option_id,
+		"viewing": "first",
+		"sent": false,
+		"live_tick": null,
+		"terrain": str(option.get("terrain", "")),
+		"seed": int(fought["seed"]),
+		"army_a": fought["army_a"],
+		"army_b": fought["army_b"],
+		"winner": str(fought["result"].get("winner", "")),
+		"reason": str(fought["result"].get("reason", "")),
+		"ticks": int(fought["result"].get("ticks", 0)),
+	})
 	return {
 		"ok": true,
 		"reason": "",
-		"option": step.get("option", {}),
+		"option": option,
 		"ranked": int(day["ranked"]),
 		"remaining": cap - int(day["ranked"]),
+		"archive_index": archive.size() - 1,
 	}
 
 
 func remaining_ranked() -> int:
 	var cap := int(data.parsed["economy"]["daily_limits"]["ranked_battles_per_day"])
 	return cap - int(day.get("ranked", 0))
+
+
+func label_terrain(id: String) -> String:
+	var table: Dictionary = data.parsed["terrain"]["terrain"]
+	if table.has(id) and table[id] is Dictionary:
+		return str(table[id].get("name", id))
+	return id
+
+
+func label_attr(id: String) -> String:
+	var short: Dictionary = data.parsed["attributes"]["innate"]["short"]
+	return str(short.get(id, id))
+
+
+func rally_label() -> String:
+	var lines: Array = data.parsed["narration"]["templates"]["rally_ui_label"]
+	if lines.is_empty():
+		return ""
+	return str(lines[0])
+
+
+func messenger_button(index: int) -> Dictionary:
+	if index < 0 or index >= archive.size():
+		return {"visible": false, "enabled": false, "label": rally_label()}
+	var entry: Dictionary = archive[index]
+	var visible: bool = Records.live_messenger_input(str(entry.get("viewing", "")))
+	var sent: bool = bool(entry.get("sent", false))
+	return {"visible": visible, "enabled": visible and not sent, "label": rally_label()}
+
+
+func send_messenger(index: int, tick: int) -> Dictionary:
+	var button: Dictionary = messenger_button(index)
+	if not bool(button.get("enabled", false)):
+		return {"ok": false, "button": button}
+	var entry: Dictionary = archive[index]
+	var army_a: Dictionary = (entry["army_a"] as Dictionary).duplicate(true)
+	var action := str(data.parsed["messenger"]["standing_order"]["ui_default_for_new_players"]["action"])
+	army_a["messenger"] = {"live_send_tick": tick, "live_action": action}
+	var fought: Dictionary = Resolver.new(data).resolve_battle(army_a, entry["army_b"], str(entry["terrain"]), int(entry["seed"]), null, true)
+	entry["sent"] = true
+	entry["live_tick"] = tick
+	entry["army_a"] = army_a
+	entry["winner"] = str(fought["result"].get("winner", ""))
+	entry["reason"] = str(fought["result"].get("reason", ""))
+	entry["ticks"] = int(fought["result"].get("ticks", 0))
+	archive[index] = entry
+	return {"ok": true, "button": messenger_button(index), "sent_in_log": _log_has_messenger(fought.get("log", {}))}
+
+
+func finish_watch(index: int) -> void:
+	if index < 0 or index >= archive.size():
+		return
+	var entry: Dictionary = archive[index]
+	entry["viewing"] = "rewatch"
+	archive[index] = entry
+
+
+func _log_has_messenger(log: Dictionary) -> bool:
+	for tick in log.get("ticks", []):
+		for ev in (tick as Dictionary).get("events", []):
+			if str((ev as Dictionary).get("type", "")) == "messenger_sent":
+				return true
+	return false
+
+
+func _fight_ranked(oid: String, option: Dictionary) -> Dictionary:
+	var who: Dictionary = living(oid)
+	var budget := int(option.get("point_budget", rank_budget(oid)))
+	var units: Dictionary = suggest_army(oid)
+	var stance := str(data.stance_ids[0])
+	if armies.has(oid):
+		var mine: Dictionary = army_for(oid)
+		if _army_fits(oid, mine.get("units", {})):
+			units = mine.get("units", units)
+			stance = str(mine.get("stance", stance))
+	var player: Dictionary = who.duplicate(true)
+	player["name"] = display_name(who)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = HashUtil.fnv32("%s|%s" % [scope_id, str(option.get("option_id", oid))])
+	var foe: Dictionary = _offset_officer(player, rng)
+	var names: Array = data.parsed["battle"]["ai_general"]["composition_archetypes"].keys()
+	names.sort()
+	var arch := str(names[rng.randi_range(0, names.size() - 1)])
+	var foe_units: Dictionary = data.archetype_companies(arch, budget, false)
+	var foe_stance := str(data.stance_ids[rng.randi_range(0, data.stance_ids.size() - 1)])
+	var msg: Dictionary = (data.parsed["battle"]["ai_general"]["messenger"] as Dictionary).duplicate(true)
+	var seed := HashUtil.hash32(0, str(option.get("option_id", oid)), clock.day_index())
+	var terrain := str(option.get("terrain", data.terrain_ids[0]))
+	var army_a: Dictionary = _battle_army(player, units, stance, "Blues", {}, null)
+	var army_b: Dictionary = _battle_army(foe, foe_units, foe_stance, "Reds", _reserve(foe_units, budget), msg)
+	var fought: Dictionary = Resolver.new(data).resolve_battle(army_a, army_b, terrain, seed, null, true)
+	fought["result"]["side"] = "A"
+	return {"result": fought["result"], "seed": seed, "army_a": army_a, "army_b": army_b}
 
 
 func rank_budget(oid: String) -> int:
@@ -424,6 +542,9 @@ func _canon(node):
 		var whole := int(node)
 		if float(whole) == node:
 			return whole
+		var snapped = JSON.parse_string(JSON.stringify(node))
+		if snapped is float:
+			return snapped
 		return node
 	if node is Dictionary:
 		var out := {}

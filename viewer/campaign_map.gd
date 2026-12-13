@@ -10,12 +10,13 @@ const Civil = preload("res://scripts/civil_time.gd")
 var board: Dictionary = {}
 var locations: Array = []
 var scenarios: Dictionary = {}
+var data
 var out_path := ""
 
 
 func _ready() -> void:
 	_read_args()
-	var data = BalanceData.create()
+	data = BalanceData.create()
 	if data == null:
 		push_error("campaign data failed")
 		get_tree().quit(1)
@@ -117,7 +118,7 @@ func _draw_map(font: Font, x: float, y: float, w: float, h: float) -> void:
 		if on_board:
 			ink = Color(0.15, 0.12, 0.08)
 		draw_string(font, Vector2(cx + 10, cy + 24), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, card_w - 24, 16, ink)
-		var note := str(loc["terrain"])
+		var note := _terrain_name(str(loc["terrain"]))
 		if bool(loc["fort"]):
 			note += "  fort"
 		if on_board:
@@ -133,9 +134,9 @@ func _draw_board(font: Font, x: float, y: float, w: float, _h: float) -> void:
 		var cy := y + 16 + float(i) * 88
 		draw_rect(Rect2(x, cy, w - 8, 80), Color(0.98, 0.96, 0.9))
 		draw_rect(Rect2(x, cy, 8, 80), Color(0.16, 0.28, 0.55))
-		var title := "%s  %s  %s" % [str(opt.get("option_id", "")), str(opt.get("location_name", "")), str(opt.get("type", ""))]
+		var title := "%s  %s" % [str(opt.get("location_name", "")), str(opt.get("type", "")).capitalize()]
 		draw_string(font, Vector2(x + 16, cy + 22), title, HORIZONTAL_ALIGNMENT_LEFT, w - 32, 16, Color(0.12, 0.1, 0.08))
-		var sub := "%s  %s points  wisdom x%s" % [str(opt.get("rank", "")), str(opt.get("point_budget", "")), str(opt.get("wisdom_win_mult", ""))]
+		var sub := "%s  %s points  wisdom x%s" % [_rank_name(str(opt.get("rank", ""))), str(opt.get("point_budget", "")), _hundredth(float(opt.get("wisdom_win_mult", 0)))]
 		if str(opt.get("type", "")) == "scenario" and scenarios.has(str(opt.get("scenario_id", ""))):
 			var atk := int(scenarios[str(opt["scenario_id"])]["attacker"]["point_budget"])
 			sub = "%s  attacker %s" % [sub, str(atk)]
@@ -148,6 +149,33 @@ func _draw_board(font: Font, x: float, y: float, w: float, _h: float) -> void:
 
 func controller_of(loc: Dictionary) -> String:
 	return str(loc["controller"])
+
+
+func _terrain_name(id: String) -> String:
+	var table: Dictionary = {}
+	if data != null:
+		table = data.parsed["terrain"]["terrain"]
+	if table.has(id) and table[id] is Dictionary:
+		return str(table[id].get("name", id))
+	return id
+
+
+func _rank_name(rank_id: String) -> String:
+	for row in data.parsed["ranks"]["ranks"]:
+		if str(row["id"]) == rank_id:
+			return str(row["name"])
+	return rank_id
+
+
+func _hundredth(value: float) -> String:
+	var scale := int("100")
+	var scaled: int = int(floor(value * float(scale) + float("0.5")))
+	var whole: int = scaled / scale
+	var frac: int = absi(scaled % scale)
+	var digits := str(frac)
+	while digits.length() < "ab".length():
+		digits = "0" + digits
+	return "%s.%s" % [str(whole), digits]
 
 
 func _on_board(loc_id: String) -> bool:

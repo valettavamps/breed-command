@@ -147,6 +147,21 @@ jobs:
             --local-clock 2027-01-11T00:05:00Z \
             --net-state synced
 
+      - name: M3-4 battle viewer screenshots
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p docs/qa/m3-4
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            "${GODOT_BIN}" --path . --rendering-driver opengl3 --audio-driver Dummy \
+            res://viewer/loop_day.tscn -- \
+            --shot all --out-dir docs/qa/m3-4 \
+            --scope-id LOC-QA-SCOPE-0001 \
+            --clock 2027-01-11T00:05:00Z \
+            --local-clock 2027-01-11T00:05:00Z \
+            --net-state synced
+
       - name: AC-7 map screenshot
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         shell: bash
