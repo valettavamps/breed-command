@@ -2,3 +2,5 @@
 sim_out/
 *.translation
 .import/
+*.uid
+docs/**/*.import

@@ -3,6 +3,7 @@ extends Node2D
 
 const Palette = preload("res://viewer/placeholder_art.gd")
 const ART = Palette.ART
+const ArtLib = preload("res://viewer/art_lib.gd")
 const BalanceData = preload("res://scripts/balance_data.gd")
 const OfficerRecord = preload("res://scripts/officer_record.gd")
 const Breeding = preload("res://scripts/breeding.gd")
@@ -13,17 +14,24 @@ var phase := "starters"
 var out_dir := ""
 var session
 var data
+var art
 var focus := ""
 var watched := -1
 var child_name := ""
+var child_id := ""
 
 
 func _ready() -> void:
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
 		args = _after_dash()
 	var flags: Dictionary = LaunchFlags.parse_user_args(args)
 	_read_shot(args)
+	art = ArtLib.new()
+	if not art.load_all():
+		get_tree().quit(1)
+		return
 	data = BalanceData.create()
 	var officers = OfficerRecord.new(data)
 	session = Session.new(data, Breeding.new(data, officers), officers)
@@ -88,6 +96,7 @@ func _ready() -> void:
 		_take_for(second)
 	var bred: Dictionary = session.breed_pair(str(ids[0]), str(ids[1]))
 	if bool(bred.get("ok", false)):
+		child_id = str(bred.get("child", {}).get("id", ""))
 		child_name = session.display_name(bred.get("child", {}))
 	phase = "breed"
 	queue_redraw()
@@ -149,12 +158,15 @@ func _save(file_name: String) -> void:
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var w := 1280.0
-	draw_rect(Rect2(0, 0, w, 720), ART["paper"])
+	var h := 720.0
 	if phase == "watch" or phase == "sent" or phase == "rewatch":
-		_battle(font, w)
+		_battle(font, w, h)
 	elif phase == "breed":
+		art.draw_texture_rect(self, "backdrops/backdrop_barracks_room_00.png", Rect2(0, 0, w, h))
+		art.draw_paper(self, Rect2(16, 12, w - 32, h - 24))
 		_breed(font, w)
 	else:
+		art.draw_texture_rect(self, "backdrops/backdrop_barracks_room_00.png", Rect2(0, 0, w, h))
 		_roster(font, w)
 
 
@@ -166,45 +178,59 @@ func _roster(font: Font, w: float) -> void:
 		title = "Assignment taken"
 	elif phase == "nextday":
 		title = "Next day"
-	_text(font, 28, 40, title, 24, ART["ink"], w)
+	art.draw_paper(self, Rect2(16, 12, w - 32, 88))
+	_text(font, 28, 44, title, 24, ART["ink"], w)
 	var day_line := "Day %s    ranked battles left %s" % [str(session.clock.day_index()), str(session.remaining_ranked())]
-	_text(font, 28, 76, day_line, 18, ART["blue"], w)
-	var y := 120.0
+	_text(font, 28, 78, day_line, 18, ART["blue"], w)
+	var ped: Dictionary = session.breeding.pedigree(session.barracks)
+	var y := 116.0
 	for oid in session.living_ids():
 		var who: Dictionary = session.living(str(oid))
-		draw_rect(Rect2(28, y, w * 0.7, 72), ART["panel"])
-		draw_rect(Rect2(28, y, 8, 72), ART["blue"])
+		art.draw_paper(self, Rect2(28, y, w * 0.7, 96))
+		draw_rect(Rect2(28, y, 8, 96), ART["blue"])
+		art.draw_portrait(self, who, ped, data.parsed["ranks"]["ranks"], Rect2(44, y + 8, 64, 80))
+		art.draw_icon(self, art.rank_icon_rel(str(who.get("rank_id", ""))), Vector2(128, y + 28), 24)
 		var head := "%s    %s    Wis %s" % [session.display_name(who), _rank_name(str(who.get("rank_id", ""))), session.show_whole(float(who.get("wisdom", 0)))]
-		_text(font, 48, y + 28, head, 18, ART["ink"], w * 0.65)
+		_text(font, 148, y + 34, head, 18, ART["ink"], w * 0.55)
 		var skill := str(data.skill_ids[0])
 		var value := float(who.get("skills", {}).get(skill, 0))
+		art.draw_icon(self, art.icon_rel("skill", skill), Vector2(128, y + 64), 22)
 		var sub := "%s %s    battles %s" % [_skill_name(skill), session.show_tenth(value), str(int(who.get("battles", 0)))]
-		_text(font, 48, y + 54, sub, 15, ART["muted"], w * 0.65)
-		y += 88.0
+		_text(font, 148, y + 70, sub, 15, ART["muted"], w * 0.55)
+		y += 108.0
 	if phase == "assignment" and watched >= 0:
 		var entry: Dictionary = session.archive[watched]
+		art.draw_icon(self, art.icon_rel("terrain", str(entry.get("terrain", "open_field"))), Vector2(48, y + 20), 28)
 		var where: String = session.label_terrain(str(entry.get("terrain", "")))
-		_text(font, 28, y + 16, "%s fought on %s" % [session.display_name(session.living(focus)), where], 18, ART["ink"], w)
+		_text(font, 68, y + 26, "%s fought on %s" % [session.display_name(session.living(focus)), where], 18, ART["ink"], w)
 
 
-func _battle(font: Font, w: float) -> void:
+func _battle(font: Font, w: float, h: float) -> void:
+	var terrain := "open_field"
+	if watched >= 0 and watched < session.archive.size():
+		terrain = str(session.archive[watched].get("terrain", terrain))
+	art.draw_texture_rect(self, art.terrain_rel(terrain), Rect2(0, 0, w, h))
+	art.draw_paper(self, Rect2(16, 12, w - 32, 100))
 	var heading := "First viewing"
 	if phase == "sent":
 		heading = "Messenger sent"
 	elif phase == "rewatch":
 		heading = "Replay"
-	_text(font, 28, 40, heading, 24, ART["ink"], w)
+	_text(font, 28, 44, heading, 24, ART["ink"], w)
 	if watched < 0 or watched >= session.archive.size():
 		return
 	var entry: Dictionary = session.archive[watched]
 	var who: Dictionary = session.living(focus)
+	var ped: Dictionary = session.breeding.pedigree(session.barracks)
+	art.draw_portrait(self, who, ped, data.parsed["ranks"]["ranks"], Rect2(28, 124, 80, 100))
 	var line := "%s    %s    %s in %s turns" % [
 		session.display_name(who),
 		session.label_terrain(str(entry.get("terrain", ""))),
 		str(entry.get("reason", "")),
 		str(int(entry.get("ticks", 0))),
 	]
-	_text(font, 28, 84, line, 18, ART["blue"], w)
+	_text(font, 120, 160, line, 18, ART["blue"], w)
+	art.draw_named(self, "messenger", Rect2(w - 200, 124, 160, 200))
 	var button: Dictionary = session.messenger_button(watched)
 	if bool(button.get("visible", false)):
 		var fill: Color = ART["red"]
@@ -212,22 +238,42 @@ func _battle(font: Font, w: float) -> void:
 		if not bool(button.get("enabled", false)):
 			fill = ART["ghost"]
 			ink = ART["ink"]
-		draw_rect(Rect2(28, 130, w - 56, 120), fill)
-		_text(font, 44, 170, str(button.get("label", "")), 16, ink, w - 88)
+		draw_rect(Rect2(28, 250, w - 240, 120), fill)
+		art.draw_icon(self, art.icon_rel("messenger", "rally"), Vector2(60, 310), 36)
+		_text(font, 88, 318, str(button.get("label", "")), 16, ink, w - 340)
 	else:
-		_text(font, 28, 160, "No messenger. This is a replay.", 18, ART["muted"], w)
+		_text(font, 28, 280, "No messenger. This is a replay.", 18, ART["muted"], w)
+	if phase == "rewatch":
+		art.draw_paper(self, Rect2(16, h - 88, w - 32, 72))
+		var icons := [
+			["replay", "play"],
+			["replay", "pause"],
+			["replay", "step_forward"],
+			["replay", "fast_forward"],
+			["replay", "timeline"],
+			["replay", "speed"],
+		]
+		var x := 48.0
+		for pair in icons:
+			art.draw_icon(self, art.icon_rel(str(pair[0]), str(pair[1])), Vector2(x, h - 52), 40)
+			x += 56.0
 
 
 func _breed(font: Font, w: float) -> void:
-	_text(font, 28, 40, "Breeding", 24, ART["ink"], w)
+	_text(font, 28, 44, "Breeding", 24, ART["ink"], w)
 	var ids: Array = session.living_ids()
 	var left: Dictionary = session.living(str(ids[0]))
 	var right: Dictionary = session.living(str(ids[1]))
+	var ped: Dictionary = session.breeding.pedigree(session.barracks)
+	art.draw_portrait(self, left, ped, data.parsed["ranks"]["ranks"], Rect2(28, 60, 88, 110))
+	art.draw_portrait(self, right, ped, data.parsed["ranks"]["ranks"], Rect2(128, 60, 88, 110))
+	if child_id != "" and not session.living(child_id).is_empty():
+		art.draw_portrait(self, session.living(child_id), ped, data.parsed["ranks"]["ranks"], Rect2(228, 60, 88, 110))
 	var pair := "%s and %s" % [session.display_name(left), session.display_name(right)]
-	_text(font, 28, 84, pair, 18, ART["blue"], w)
+	_text(font, 336, 84, pair, 18, ART["blue"], w)
 	var view: Dictionary = session.preview_pair(str(ids[0]), str(ids[1]))
 	var marks: Array = data.parsed["breeding"]["preview"]["show_percentiles"]
-	var y := 130.0
+	var y := 190.0
 	var attrs: Dictionary = view.get("attributes", {})
 	for id in data.innate_ids:
 		var row: Dictionary = attrs.get(str(id), {})
@@ -235,10 +281,10 @@ func _breed(font: Font, w: float) -> void:
 		for mark in marks:
 			line += "    p%s %s" % [str(int(mark)), session.show_whole(float(row.get(int(mark), 0)))]
 		_text(font, 28, y, line, 16, ART["ink"], w)
-		y += 28.0
+		y += 26.0
 	if child_name != "":
-		_text(font, 28, y + 12, "Child %s" % child_name, 18, ART["ink"], w)
-		y += 40.0
+		_text(font, 28, y + 8, "Child %s" % child_name, 18, ART["ink"], w)
+		y += 36.0
 	var any := false
 	for oid in [str(ids[0]), str(ids[1])]:
 		for line in session.known_carrier_lines(oid):

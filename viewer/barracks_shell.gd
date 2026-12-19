@@ -1,9 +1,9 @@
 extends Node2D
-## Placeholder barracks. Colors live in ART so later art can replace them
-## without touching the layout.
+## Title, barracks roster, and breeding preview. Art comes from the production pack.
 
 const Palette = preload("res://viewer/placeholder_art.gd")
 const ART = Palette.ART
+const ArtLib = preload("res://viewer/art_lib.gd")
 const BalanceData = preload("res://scripts/balance_data.gd")
 const OfficerRecord = preload("res://scripts/officer_record.gd")
 const Breeding = preload("res://scripts/breeding.gd")
@@ -13,23 +13,34 @@ var shot := "menu"
 var out_dir := ""
 var session
 var data
+var art
+var child_id := ""
 
 
 func _ready() -> void:
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_read_args()
+	art = ArtLib.new()
+	if not art.load_all():
+		get_tree().quit(1)
+		return
 	data = BalanceData.create()
 	var officers = OfficerRecord.new(data)
 	session = Session.new(data, Breeding.new(data, officers), officers)
 	session.new_game("LOC-QA-SCOPE-0001", "Hawthorne")
-	if shot == "roster" or shot == "breed" or shot == "cap" or shot == "all":
+	if shot == "roster" or shot == "breed" or shot == "cap" or shot == "all" or shot == "bred":
 		var skill := str(data.skill_ids[0])
 		session.train(str(session.living_ids()[0]), skill)
+	if shot == "bred" or shot == "breed":
+		_ensure_child()
 	queue_redraw()
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	if shot == "all":
 		for name in ["menu", "roster", "breed", "cap"]:
 			shot = name
+			if name == "breed":
+				_ensure_child()
 			queue_redraw()
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
@@ -37,6 +48,22 @@ func _ready() -> void:
 	else:
 		_save("%s.png" % shot)
 	get_tree().quit(0)
+
+
+func _ensure_child() -> void:
+	if child_id != "":
+		return
+	var ids: Array = session.living_ids()
+	if ids.size() < 2:
+		return
+	var need := int(data.parsed["breeding"]["limits"]["min_battles_to_breed"])
+	for i in 2:
+		var who: Dictionary = session.living(str(ids[i]))
+		who["battles"] = need
+		session.barracks["living"][str(ids[i])] = who
+	var step: Dictionary = session.breed_pair(str(ids[0]), str(ids[1]))
+	if bool(step.get("ok", false)):
+		child_id = str(step.get("child", {}).get("id", ""))
 
 
 func _read_args() -> void:
@@ -81,75 +108,92 @@ func _save(file_name: String) -> void:
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var rect := get_viewport().get_visible_rect()
-	draw_rect(Rect2(0, 0, rect.size.x, rect.size.y), ART["paper"])
 	if shot == "menu":
 		_menu(font, rect.size.x, rect.size.y)
 	elif shot == "breed":
-		_breed(font, rect.size.x)
+		_breed(font, rect.size.x, rect.size.y)
 	else:
-		_roster(font, rect.size.x, shot == "cap")
+		_roster(font, rect.size.x, rect.size.y, shot == "cap")
 
 
 func _menu(font: Font, w: float, h: float) -> void:
-	draw_rect(Rect2(w * 0.35, 70, w * 0.3, 90), ART["blue"])
-	_text(font, w * 0.35 + 16, 124, "Line of Command", 28, ART["panel"], w * 0.3)
-	_text(font, 80, 200, "Barracks", 22, ART["ink"], w)
-	for i in 3:
-		var y := 250.0 + float(i) * 78.0
-		draw_rect(Rect2(80, y, 360, 60), ART["panel"])
-		draw_rect(Rect2(80, y, 8, 60), ART["blue"])
-	_text(font, 104, 288, "New barracks", 20, ART["ink"], 300)
-	_text(font, 104, 366, "Continue", 20, ART["ink"], 300)
-	_text(font, 104, 444, "Quit", 20, ART["ink"], 300)
-	_text(font, 80, h - 40, "Placeholder art", 16, ART["muted"], w)
+	art.draw_texture_rect(self, "backdrops/backdrop_title_war_room_00.png", Rect2(0, 0, w, h))
+	draw_string(font, Vector2(72, 118), "Line of Command", HORIZONTAL_ALIGNMENT_LEFT, 520, 42, ART["ink"])
+	draw_string(font, Vector2(72, 162), "Barracks", HORIZONTAL_ALIGNMENT_LEFT, 400, 22, ART["muted"])
+	var items := [
+		["barracks", "New barracks"],
+		["archive", "Continue"],
+		["settings", "Quit"],
+	]
+	for i in items.size():
+		var y := 210.0 + float(i) * 78.0
+		art.draw_paper(self, Rect2(72, y, 360, 60))
+		art.draw_icon(self, art.icon_rel("menu", str(items[i][0])), Vector2(108, y + 30), 36)
+		_text(font, 136, y + 38, str(items[i][1]), 20, ART["ink"], 280)
+	art.draw_named(self, "hawthorne", Rect2(w - 300, h - 360, 240, 300))
 
 
-func _roster(font: Font, w: float, at_cap: bool) -> void:
+func _roster(font: Font, w: float, h: float, at_cap: bool) -> void:
+	art.draw_texture_rect(self, "backdrops/backdrop_barracks_room_00.png", Rect2(0, 0, w, h))
 	if at_cap:
 		session.pad_living(session.roster_cap())
 		session.release_officer(str(session.living_ids()[0]))
 		session.pad_living(session.roster_cap())
+	art.draw_paper(self, Rect2(16, 12, w - 32, 52))
 	var clicks := int(session.day.get("clicks", 0))
 	var title := "Roster  %d / %d living    training clicks today %d" % [session.living_count(), session.roster_cap(), clicks]
-	_text(font, 28, 40, title, 22, ART["ink"], w)
+	_text(font, 28, 46, title, 22, ART["ink"], w)
+	art.draw_icon(self, art.icon_rel("menu", "barracks"), Vector2(w - 48, 38), 32)
 	var ids: Array = session.living_ids()
 	var shown := ids.size()
-	if shown > 8:
-		shown = 8
+	if shown > 6:
+		shown = 6
 	for i in shown:
-		_officer_card(font, str(ids[i]), 28, 60.0 + float(i) * 70.0, w * 0.58, false)
-	_text(font, w * 0.62, 40, "Ghosts", 22, ART["ghost"], w * 0.3)
+		_officer_card(font, str(ids[i]), 24, 76.0 + float(i) * 100.0, w * 0.58, false)
+	art.draw_paper(self, Rect2(w * 0.62, 76, w * 0.35, h - 100))
+	_text(font, w * 0.64, 108, "Ghosts", 22, ART["ghost"], w * 0.3)
 	var ghosts: Array = session.ghost_ids()
 	if ghosts.is_empty():
-		_text(font, w * 0.62, 80, "None yet. Release keeps a pedigree ghost.", 16, ART["muted"], w * 0.34)
+		_text(font, w * 0.64, 148, "None yet. Release keeps a pedigree ghost.", 16, ART["muted"], w * 0.32)
 	for i in ghosts.size():
-		if i > 4:
+		if i > 3:
 			break
-		_officer_card(font, str(ghosts[i]), w * 0.62, 70.0 + float(i) * 70.0, w * 0.34, true)
+		_officer_card(font, str(ghosts[i]), w * 0.64, 168.0 + float(i) * 100.0, w * 0.32, true)
 
 
-func _breed(font: Font, w: float) -> void:
+func _breed(font: Font, w: float, h: float) -> void:
+	art.draw_texture_rect(self, "backdrops/backdrop_barracks_room_00.png", Rect2(0, 0, w, h))
+	art.draw_paper(self, Rect2(16, 12, w - 32, h - 24))
 	var ids: Array = session.living_ids()
 	var left := str(ids[0])
 	var right := str(ids[1])
-	_text(font, 28, 36, "Breeding preview", 22, ART["ink"], w)
-	_text(font, 28, 68, "%s  x  %s" % [session.display_name(session.living(left)), session.display_name(session.living(right))], 18, ART["blue"], w)
+	_text(font, 28, 44, "Breeding preview", 22, ART["ink"], w)
+	_text(font, 28, 74, "%s  x  %s" % [session.display_name(session.living(left)), session.display_name(session.living(right))], 18, ART["blue"], w)
+	var ped: Dictionary = session.breeding.pedigree(session.barracks)
+	var ranks: Array = data.parsed["ranks"]["ranks"]
+	art.draw_portrait(self, session.living(left), ped, ranks, Rect2(28, 92, 96, 120))
+	art.draw_portrait(self, session.living(right), ped, ranks, Rect2(140, 92, 96, 120))
+	if child_id != "" and session.living(child_id).size() > 0:
+		art.draw_portrait(self, session.living(child_id), ped, ranks, Rect2(252, 92, 96, 120))
+		_text(font, 252, 228, session.display_name(session.living(child_id)), 14, ART["ink"], 120)
+	_rank_label(font, session.living(left), 28, 228)
+	_rank_label(font, session.living(right), 140, 228)
 	var view: Dictionary = session.preview_pair(left, right)
 	var marks: Array = data.parsed["breeding"]["preview"]["show_percentiles"]
 	var head := "attribute"
 	for mark in marks:
 		head += "    p%s" % str(int(mark))
-	_text(font, 28, 104, head, 16, ART["muted"], w)
-	var y := 132.0
+	_text(font, 380, 110, head, 16, ART["muted"], w)
+	var y := 138.0
 	var attrs: Dictionary = view["attributes"]
 	for id in data.innate_ids:
 		var row: Dictionary = attrs[str(id)]
 		var line: String = session.label_attr(str(id))
 		for mark in marks:
 			line += "    %s" % session.show_whole(float(row[int(mark)]))
-		_text(font, 28, y, line, 16, ART["ink"], w * 0.6)
-		y += 28.0
-	y += 12.0
+		_text(font, 380, y, line, 16, ART["ink"], w * 0.5)
+		y += 26.0
+	y = 250.0
 	_text(font, 28, y, "Carriers", 18, ART["ink"], w)
 	y += 28.0
 	var any_known := false
@@ -167,8 +211,8 @@ func _breed(font: Font, w: float) -> void:
 	if not any_known:
 		_text(font, 28, y, "No known carriers yet", 16, ART["muted"], w)
 	var odds: Dictionary = view.get("trait_odds", {})
-	_text(font, w * 0.55, 104, "Trait odds", 18, ART["ink"], w * 0.4)
-	var oy := 140.0
+	_text(font, w * 0.55, 250, "Trait odds", 18, ART["ink"], w * 0.4)
+	var oy := 282.0
 	var shown := 0
 	for allele in odds.keys():
 		if shown > 7:
@@ -177,33 +221,46 @@ func _breed(font: Font, w: float) -> void:
 		if data.trait_by_id.has(str(allele)):
 			name = str(data.trait_by_id[str(allele)]["name"])
 		_text(font, w * 0.55, oy, "%s  %s" % [name, str(odds[allele])], 16, ART["ink"], w * 0.4)
-		oy += 28.0
+		oy += 26.0
 		shown += 1
+	var skill_x := 28.0
+	for sid in data.skill_ids:
+		art.draw_icon(self, art.icon_rel("skill", str(sid)), Vector2(skill_x + 16, h - 40), 28)
+		skill_x += 40.0
 
 
 func _officer_card(font: Font, oid: String, x: float, y: float, w: float, ghost: bool) -> void:
 	var who: Dictionary = session.living(oid)
 	if who.is_empty():
 		who = session.barracks["ghosts"][oid]
-	var fill: Color = ART["panel"]
+	art.draw_paper(self, Rect2(x, y, w, 92))
 	var bar: Color = ART["blue"]
 	if ghost:
-		fill = Color(0.86, 0.84, 0.8)
 		bar = ART["ghost"]
-	draw_rect(Rect2(x, y, w, 62), fill)
-	draw_rect(Rect2(x, y, 8, 62), bar)
-	var rank := _rank_name(str(who.get("rank_id", "")))
+	draw_rect(Rect2(x, y, 8, 92), bar)
+	var ped: Dictionary = session.breeding.pedigree(session.barracks)
+	art.draw_portrait(self, who, ped, data.parsed["ranks"]["ranks"], Rect2(x + 14, y + 6, 64, 80))
+	var rank_id := str(who.get("rank_id", ""))
+	art.draw_icon(self, art.rank_icon_rel(rank_id), Vector2(x + 96, y + 28), 28)
+	var rank := _rank_name(rank_id)
 	var label := "%s    %s    Wis %s" % [session.display_name(who), rank, session.show_whole(float(who.get("wisdom", 0)))]
 	if ghost:
 		label = "ghost  " + label
-	_text(font, x + 16, y + 24, label, 16, ART["ink"], w - 24)
+	_text(font, x + 116, y + 34, label, 16, ART["ink"], w - 128)
 	var skill := str(data.skill_ids[0])
 	var skill_name := skill
 	var table: Dictionary = data.parsed["skills"]["skills"]
 	if table.has(skill):
 		skill_name = str(table[skill].get("name", skill))
 	var skill_value := float(who.get("skills", {}).get(skill, 0))
-	_text(font, x + 16, y + 48, "%s %s" % [skill_name, session.show_tenth(skill_value)], 14, ART["muted"], w - 24)
+	art.draw_icon(self, art.icon_rel("skill", skill), Vector2(x + 96, y + 64), 24)
+	_text(font, x + 116, y + 70, "%s %s" % [skill_name, session.show_tenth(skill_value)], 14, ART["muted"], w - 128)
+
+
+func _rank_label(font: Font, who: Dictionary, x: float, y: float) -> void:
+	var rank_id := str(who.get("rank_id", ""))
+	art.draw_icon(self, art.rank_icon_rel(rank_id), Vector2(x + 16, y), 22)
+	_text(font, x + 30, y + 6, _rank_name(rank_id), 13, ART["ink"], 90)
 
 
 func _rank_name(rank_id: String) -> String:
