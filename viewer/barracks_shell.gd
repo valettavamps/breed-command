@@ -144,7 +144,7 @@ func _breed(font: Font, w: float) -> void:
 	var attrs: Dictionary = view["attributes"]
 	for id in data.innate_ids:
 		var row: Dictionary = attrs[str(id)]
-		var line := str(id)
+		var line: String = session.label_attr(str(id))
 		for mark in marks:
 			line += "    %s" % session.show_whole(float(row[int(mark)]))
 		_text(font, 28, y, line, 16, ART["ink"], w * 0.6)
@@ -157,7 +157,12 @@ func _breed(font: Font, w: float) -> void:
 		var lines: Array = session.known_carrier_lines(str(oid))
 		for line in lines:
 			any_known = true
-			_text(font, 28, y, "%s  %s" % [session.display_name(session.living(str(oid))), str(line)], 16, ART["ink"], w)
+			var text := str(line)
+			var mark := text.find(":")
+			var body := text
+			if mark >= 0:
+				body = text.substr(mark + 1).strip_edges()
+			_text(font, 28, y, "%s  %s" % [session.display_name(session.living(str(oid))), body], 16, ART["ink"], w)
 			y += 24.0
 	if not any_known:
 		_text(font, 28, y, "No known carriers yet", 16, ART["muted"], w)

@@ -135,7 +135,7 @@ func _map(font: Font, x: float, y: float, w: float) -> void:
 		if on:
 			ink = ART["panel"]
 		_text(font, cx + 8, cy + 24, str(loc["name"]), 14, ink, w / float(cols) - 20)
-		var note := str(loc["terrain"])
+		var note: String = session.label_terrain(str(loc["terrain"]))
 		if bool(loc["fort"]):
 			note += "  fort"
 		if on:
@@ -157,7 +157,8 @@ func _board(font: Font, x: float, y: float, w: float) -> void:
 		var who := "open"
 		if str(opt.get("status", "")) == "taken":
 			who = _taker(str(opt.get("option_id", "")))
-		var head := "%s  %s  %s" % [str(opt.get("option_id", "")), str(opt.get("location_name", "")), str(opt.get("type", ""))]
+		var kind := str(opt.get("type", "")).capitalize()
+		var head := "%s  %s" % [str(opt.get("location_name", "")), kind]
 		_text(font, x + 16, cy + 22, head, 14, ART["ink"], w - 36)
 		var mult: String = session.show_hundredth(float(opt.get("wisdom_win_mult", 0)))
 		var sub := "%s  wisdom x%s  %s" % [_rank_name(str(opt.get("rank", ""))), mult, who]
