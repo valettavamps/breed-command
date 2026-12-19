@@ -29,8 +29,9 @@ func _init() -> void:
 	var rounded: bool = _rounded(session)
 	var fought: bool = _skirmish(session)
 	var assigned: bool = _assignments(data, breeding, officers)
-	print("stages ", trip, " ", trained, " ", shown, " ", bred, " ", capped, " ", named, " ", rounded, " ", fought, " ", assigned)
-	ok = trip and trained and shown and bred and capped and named and rounded and fought and assigned
+	var looped: bool = _loop(data, breeding, officers)
+	print("stages ", trip, " ", trained, " ", shown, " ", bred, " ", capped, " ", named, " ", rounded, " ", fought, " ", assigned, " ", looped)
+	ok = trip and trained and shown and bred and capped and named and rounded and fought and assigned and looped
 	print("PLAY_SMOKE pass=", ok)
 	quit(0 if ok else 1)
 
@@ -247,3 +248,83 @@ func _assignments(data, breeding, officers) -> bool:
 		print("assignment save differed")
 		return false
 	return session.display_name(session.living(oid)) != oid
+
+
+func _loop(data, breeding, officers) -> bool:
+	var session = Session.new(data, breeding, officers)
+	session.new_game("LOC-QA-SCOPE-0001", "Hawthorne")
+	var starters: int = int(data.parsed["breeding"]["starter_roster"]["count"])
+	if session.living_count() != starters:
+		return false
+	session.use_clock("2027-01-11T00:05:00Z")
+	if session.clock.day_index() != 375:
+		print("loop day ", session.clock.day_index())
+		return false
+	if session.label_terrain("open_field") != "Open Field" or session.label_terrain("river_crossing") != "River Crossing":
+		print("terrain label")
+		return false
+	var oid := str(session.living_ids()[0])
+	var skill := str(data.skill_ids[0])
+	if not bool(session.train(oid, skill).get("ok", false)):
+		return false
+	var parents: Array = session.living_ids()
+	var first: int = _take_for(session, str(parents[0]))
+	if first < 0:
+		print("no first assignment")
+		return false
+	var live: Dictionary = session.messenger_button(first)
+	if not bool(live.get("visible", false)) or not bool(live.get("enabled", false)):
+		print("button hidden on first view")
+		return false
+	if str(live.get("label", "")) != session.rally_label() or str(live.get("label", "")) == "":
+		print("rally label")
+		return false
+	var sent: Dictionary = session.send_messenger(first, 1)
+	if not bool(sent.get("ok", false)) or not bool(sent.get("sent_in_log", false)):
+		print("messenger ", sent)
+		return false
+	var grey: Dictionary = sent.get("button", {})
+	if not bool(grey.get("visible", false)) or bool(grey.get("enabled", true)):
+		print("button not grey")
+		return false
+	session.finish_watch(first)
+	if bool(session.messenger_button(first).get("visible", true)):
+		print("rewatch still has a button")
+		return false
+	while session.remaining_ranked() > 0:
+		if _take_for(session, str(parents[0])) < 0:
+			print("could not spend the day")
+			return false
+	session.use_clock("2027-01-12T00:05:00Z")
+	var cap: int = int(data.parsed["economy"]["daily_limits"]["ranked_battles_per_day"])
+	if session.remaining_ranked() != cap:
+		return false
+	while session.remaining_ranked() > 0:
+		if _take_for(session, str(parents[1])) < 0:
+			print("could not spend the next day")
+			return false
+	var ids: Array = session.living_ids()
+	var need: int = int(data.parsed["breeding"]["limits"]["min_battles_to_breed"])
+	var left := str(ids[0])
+	var right := str(ids[1])
+	if int(session.living(left).get("battles", 0)) < need or int(session.living(right).get("battles", 0)) < need:
+		print("battles ", session.living(left).get("battles", 0), " ", session.living(right).get("battles", 0))
+		return false
+	var child: Dictionary = session.breed_pair(left, right)
+	if not bool(child.get("ok", false)):
+		print("breed ", child.get("reason", ""))
+		return false
+	return session.living_count() == starters + 1
+
+
+func _take_for(session, oid: String) -> int:
+	var opened: Dictionary = session.open_assignments()
+	var rank := str(session.living(oid).get("rank_id", ""))
+	for row in opened.get("options", []):
+		var opt: Dictionary = row
+		var allowed: Array = opt.get("eligible_ranks", [])
+		if allowed.has(rank) and str(opt.get("status", "")) == "open":
+			var step: Dictionary = session.take_assignment(oid, str(opt.get("option_id", "")))
+			if bool(step.get("ok", false)):
+				return int(step.get("archive_index", -1))
+	return -1
