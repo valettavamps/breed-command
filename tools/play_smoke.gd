@@ -28,8 +28,9 @@ func _init() -> void:
 	var named: bool = _names(session, data)
 	var rounded: bool = _rounded(session)
 	var fought: bool = _skirmish(session)
-	print("stages ", trip, " ", trained, " ", shown, " ", bred, " ", capped, " ", named, " ", rounded, " ", fought)
-	ok = trip and trained and shown and bred and capped and named and rounded and fought
+	var assigned: bool = _assignments(data, breeding, officers)
+	print("stages ", trip, " ", trained, " ", shown, " ", bred, " ", capped, " ", named, " ", rounded, " ", fought, " ", assigned)
+	ok = trip and trained and shown and bred and capped and named and rounded and fought and assigned
 	print("PLAY_SMOKE pass=", ok)
 	quit(0 if ok else 1)
 
@@ -175,3 +176,74 @@ func _skirmish(session) -> bool:
 		print("skirmish wrote ", step)
 		return false
 	return bool(step.get("ok", false))
+
+
+func _assignments(data, breeding, officers) -> bool:
+	var session = Session.new(data, breeding, officers)
+	session.new_game("LOC-QA-SCOPE-0001", "Hawthorne")
+	session.use_clock("2027-01-11T00:05:00Z")
+	var day_n: int = session.clock.day_index()
+	if day_n != 375:
+		print("day ", day_n)
+		return false
+	var opened: Dictionary = session.open_assignments()
+	var opts: Array = opened.get("options", [])
+	var expect: int = int(data.parsed["campaign"]["board"]["options_per_day"])
+	if opts.size() != expect:
+		print("options ", opts.size())
+		return false
+	var oid := str(session.living_ids()[0])
+	var rank := str(session.living(oid).get("rank_id", ""))
+	var choice := ""
+	for row in opts:
+		var opt: Dictionary = row
+		var allowed: Array = opt.get("eligible_ranks", [])
+		if allowed.has(rank) and str(opt.get("status", "")) == "open":
+			choice = str(opt.get("option_id", ""))
+			break
+	var before: int = session.remaining_ranked()
+	var taken: Dictionary = session.take_assignment(oid, choice)
+	if not bool(taken.get("ok", false)) or int(taken.get("remaining", 0)) != before - 1:
+		print("take ", taken)
+		return false
+	var top: Dictionary = session.living(oid).duplicate(true)
+	var ranks: Array = data.parsed["ranks"]["ranks"]
+	top["rank_id"] = str(ranks[ranks.size() - 1]["id"])
+	var other := ""
+	for id in session.living_ids():
+		if str(id) != oid:
+			other = str(id)
+			break
+	session.barracks["living"][other] = top
+	top["id"] = other
+	var refused := false
+	for row in opts:
+		var opt: Dictionary = row
+		if str(opt.get("option_id", "")) == choice:
+			continue
+		var allowed: Array = opt.get("eligible_ranks", [])
+		if not allowed.has(str(top["rank_id"])):
+			var step: Dictionary = session.take_assignment(other, str(opt.get("option_id", "")))
+			refused = not bool(step.get("ok", false))
+			break
+	if not refused:
+		print("high rank was accepted")
+		return false
+	var first_ids := PackedStringArray()
+	for row in opts:
+		first_ids.append(str(row.get("option_id", "")))
+	session.use_clock("2027-01-12T00:05:00Z")
+	var nxt: Dictionary = session.open_assignments()
+	if session.remaining_ranked() != int(data.parsed["economy"]["daily_limits"]["ranked_battles_per_day"]):
+		print("counter carried")
+		return false
+	for row in nxt.get("options", []):
+		if first_ids.has(str(row.get("option_id", ""))):
+			print("old option survived")
+			return false
+	var body: String = session.text()
+	var again = Session.new(data, breeding, officers)
+	if not again.read_text(body) or again.text() != body:
+		print("assignment save differed")
+		return false
+	return session.display_name(session.living(oid)) != oid

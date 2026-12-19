@@ -132,6 +132,21 @@ jobs:
             res://viewer/army_yard.tscn -- \
             --shot all --out-dir docs/qa/m3-2
 
+      - name: M3-3 assignment screenshots
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p docs/qa/m3-3
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            "${GODOT_BIN}" --path . --rendering-driver opengl3 --audio-driver Dummy \
+            res://viewer/assignments.tscn -- \
+            --shot all --out-dir docs/qa/m3-3 \
+            --scope-id LOC-QA-SCOPE-0001 \
+            --clock 2027-01-11T00:05:00Z \
+            --local-clock 2027-01-11T00:05:00Z \
+            --net-state synced
+
       - name: AC-7 map screenshot
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         shell: bash
