@@ -91,16 +91,50 @@ func load_all() -> bool:
 
 func _load_tex(rel: String) -> void:
 	var path := ROOT + rel
-	if not ResourceLoader.exists(path):
-		missing.append(rel)
-		push_error("art missing: %s" % path)
-		return
-	var tex = load(path)
+	var tex: Texture2D = null
+	if _imported_ready(path):
+		tex = load(path)
+	if tex == null:
+		tex = _load_png(path)
 	if tex == null:
 		missing.append(rel)
 		push_error("art failed to load: %s" % path)
 		return
 	textures[rel] = tex
+
+
+func _imported_ready(path: String) -> bool:
+	var imp := path + ".import"
+	if not FileAccess.file_exists(imp):
+		return false
+	var text := FileAccess.get_file_as_string(imp)
+	var key := "path=\""
+	var at := text.find(key)
+	if at < 0:
+		return false
+	var start := at + key.length()
+	var stop := text.find("\"", start)
+	if stop < 0:
+		return false
+	var dest := text.substr(start, stop - start)
+	if dest.begins_with("res://"):
+		dest = ProjectSettings.globalize_path(dest)
+	return FileAccess.file_exists(dest)
+
+
+func _load_png(path: String) -> Texture2D:
+	# Headless CI can leave .import files without a generated .ctex cache.
+	# Load the PNG bytes directly so screens still draw the production art.
+	var disk := path
+	if disk.begins_with("res://"):
+		disk = ProjectSettings.globalize_path(disk)
+	if not FileAccess.file_exists(disk):
+		return null
+	var img := Image.new()
+	var err := img.load(disk)
+	if err != OK:
+		return null
+	return ImageTexture.create_from_image(img)
 
 
 func tex(rel: String) -> Texture2D:
