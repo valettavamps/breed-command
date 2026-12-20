@@ -27,6 +27,7 @@ const MAP_PINS := {
 var manifest: Dictionary = {}
 var by_path: Dictionary = {}
 var textures: Dictionary = {}
+var tinted: Dictionary = {}
 var missing: PackedStringArray = PackedStringArray()
 var portrait_order: Array = []
 var unit_canvas: Dictionary = {}
@@ -139,6 +140,58 @@ func _load_png(path: String) -> Texture2D:
 
 func tex(rel: String) -> Texture2D:
 	return textures.get(rel, null)
+
+
+func tex_for_side(rel: String, reds: bool) -> Texture2D:
+	if not reds:
+		return tex(rel)
+	if tinted.has(rel):
+		return tinted[rel]
+	var src: Texture2D = tex(rel)
+	if src == null:
+		return null
+	var img := src.get_image()
+	if img == null:
+		return src
+	img = img.duplicate()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	_recolor_red(img)
+	var out := ImageTexture.create_from_image(img)
+	tinted[rel] = out
+	return out
+
+
+func _recolor_red(img: Image) -> void:
+	var w := img.get_width()
+	var h := img.get_height()
+	var key := KEY_BLUE
+	var tint := TINT_RED
+	var key_luma := maxf(0.299 * key.r + 0.587 * key.g + 0.114 * key.b, 0.001)
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y)
+			if c.a <= 0.01:
+				continue
+			var d := Vector3(c.r, c.g, c.b).distance_to(Vector3(key.r, key.g, key.b))
+			if d < 0.30:
+				var luma := 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+				var shifted := Color(
+					clampf(tint.r * (luma / key_luma), 0.0, 1.0),
+					clampf(tint.g * (luma / key_luma), 0.0, 1.0),
+					clampf(tint.b * (luma / key_luma), 0.0, 1.0),
+					c.a
+				)
+				var inner := 0.15
+				var wgt := 1.0
+				if d > inner:
+					wgt = 1.0 - clampf((d - inner) / 0.15, 0.0, 1.0)
+				c = c.lerp(shifted, wgt)
+			if c.b > c.r + 0.04 and c.b >= c.g - 0.02:
+				var swapped := Color(c.b, c.g * 0.55, c.r * 0.45, c.a)
+				c = swapped
+			img.set_pixel(x, y, c)
 
 
 func meta(rel: String) -> Dictionary:

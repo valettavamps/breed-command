@@ -110,10 +110,33 @@ jobs:
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/public_flags_test.gd'
 
+      - name: Continue UTC day roll
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/continue_clock_test.gd'
+
+      - name: Focus and input
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --audio-driver Dummy res://tools/focus_input_test.tscn'
+
+      - name: Red tint pixels
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/red_tint_test.gd'
+
       - name: AC-10 basic audio
         if: ${{ !cancelled() }}
         shell: bash
-        run: '"${GODOT_BIN}" --headless --path . --audio-driver Dummy --quit-after 1 --script res://tools/ac10_audio_test.gd'
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          "${GODOT_BIN}" --headless --path . --audio-driver Dummy --quit-after 1 --script res://tools/ac10_audio_test.gd >"${log}" 2>&1
+          cat "${log}"
+          if grep -E "SCRIPT ERROR|ERROR:|ObjectDB instances were leaked|resources still in use" "${log}"; then
+            echo "audio test logged errors or leaks"
+            exit 1
+          fi
 
       - name: Art manifest 130
         if: ${{ !cancelled() }}
@@ -237,6 +260,89 @@ jobs:
           name: sim-out-${{ matrix.os }}
           path: sim_out/
           if-no-files-found: error
+
+  export-linux:
+    name: export linux binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="4.7.2"
+          ROOT="${RUNNER_TEMP}/godot-bin"
+          mkdir -p "${ROOT}"
+          curl -fsSL -o "${ROOT}/godot.zip" "https://github.com/godotengine/godot/releases/download/${VER}-stable/Godot_v${VER}-stable_linux.x86_64.zip"
+          python3 - "${ROOT}/godot.zip" "${ROOT}/unpack" << 'PY'
+          import sys, zipfile
+          from pathlib import Path
+          dest = Path(sys.argv[2])
+          dest.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(sys.argv[1]) as zf:
+              zf.extractall(dest)
+          PY
+          BIN="$(find "${ROOT}/unpack" -type f -name 'Godot_v*-stable_linux.x86_64' | head -n 1)"
+          chmod +x "${BIN}"
+          echo "GODOT_BIN=${BIN}" >> "${GITHUB_ENV}"
+          "${BIN}" --version
+
+      - name: Verify export presets
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'name="Windows Desktop"' export_presets.cfg
+          grep -q 'name="Linux/Steam Deck"' export_presets.cfg
+          grep -q 'name="macOS"' export_presets.cfg
+          grep -q 'name="Linux QA"' export_presets.cfg
+          grep -q 'custom_features="qa_build"' export_presets.cfg
+
+      - name: Install export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="4.7.2"
+          ROOT="${RUNNER_TEMP}/godot-templates"
+          mkdir -p "${ROOT}"
+          curl -fsSL -o "${ROOT}/templates.tpz" "https://github.com/godotengine/godot/releases/download/${VER}-stable/Godot_v${VER}-stable_export_templates.tpz"
+          python3 - "${ROOT}/templates.tpz" "${ROOT}/unpack" << 'PY'
+          import sys, zipfile
+          from pathlib import Path
+          dest = Path(sys.argv[2])
+          dest.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(sys.argv[1]) as zf:
+              zf.extractall(dest)
+          PY
+          DEST="${HOME}/.local/share/godot/export_templates/${VER}.stable"
+          mkdir -p "${DEST}"
+          if [ -d "${ROOT}/unpack/templates" ]; then
+            cp -a "${ROOT}/unpack/templates/." "${DEST}/"
+          else
+            cp -a "${ROOT}/unpack/." "${DEST}/"
+          fi
+          ls "${DEST}" | head
+
+      - name: Export and boot Linux binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          "${GODOT_BIN}" --headless --path . --import
+          "${GODOT_BIN}" --headless --path . --export-release "Linux/Steam Deck" build/line-of-command-linux.x86_64
+          chmod +x build/line-of-command-linux.x86_64
+          log="$(mktemp)"
+          ./build/line-of-command-linux.x86_64 --headless --quit-after 2 --audio-driver Dummy >"${log}" 2>&1 || true
+          cat "${log}"
+          if grep -q "SCRIPT ERROR" "${log}"; then
+            echo "exported binary logged SCRIPT ERROR"
+            exit 1
+          fi
+          if ! grep -q "SCREEN title" "${log}"; then
+            echo "exported binary did not reach Title"
+            exit 1
+          fi
 
   compare-b1:
     name: B1 byte-identical across OS

@@ -9,6 +9,7 @@ const LaunchFlags = preload("res://scripts/launch_flags.gd")
 const ArtLib = preload("res://viewer/art_lib.gd")
 const SaveStore = preload("res://game/save_store.gd")
 const HashUtil = preload("res://scripts/hash_util.gd")
+const Civil = preload("res://scripts/civil_time.gd")
 
 signal screen_changed(name: String)
 signal save_notice(text: String)
@@ -31,6 +32,8 @@ var breed_left := ""
 var breed_right := ""
 var last_skirmish: Dictionary = {}
 var pending_watch := false
+var selected_location := ""
+var _clock_acc := 0.0
 
 
 func _ready() -> void:
@@ -51,7 +54,25 @@ func _ready() -> void:
 	breeding = Breeding.new(data, officers)
 	session = Session.new(data, breeding, officers)
 	_try_load_save()
-	AudioBank.play_menu_music()
+	if DisplayServer.get_name() != "headless":
+		AudioBank.play_menu_music()
+
+
+func _process(delta: float) -> void:
+	if session == null or str(session.scope_id) == "":
+		return
+	if qa_build and str(flags.get("clock", "")) != "":
+		return
+	_clock_acc += delta
+	if _clock_acc < 1.0:
+		return
+	_clock_acc = 0.0
+	var before: int = session.clock.day_index()
+	session.sync_system_clock()
+	if session.clock.day_index() != before:
+		persist()
+		if screen != "title" and screen != "battle":
+			goto(screen)
 
 
 func _harness_script() -> bool:
@@ -65,6 +86,10 @@ func has_save() -> bool:
 	return SaveStore.exists() and save_error == ""
 
 
+func has_backup() -> bool:
+	return SaveStore.backup_exists()
+
+
 func _try_load_save() -> void:
 	save_error = ""
 	if not SaveStore.exists():
@@ -72,8 +97,8 @@ func _try_load_save() -> void:
 	var body := SaveStore.read_body()
 	var probe = Session.new(data, breeding, officers)
 	if body.strip_edges() == "" or not probe.read_text(body):
-		var bak := SaveStore.backup_corrupt("unreadable or old-version save")
-		save_error = "The barracks save could not be read. A backup was kept at %s. Start a new barracks or restore the backup." % bak
+		SaveStore.backup_corrupt("unreadable or old-version save")
+		save_error = "The barracks save could not be read. Start a new barracks or restore the backup."
 		notice = save_error
 		save_notice.emit(save_error)
 		print("SAVE_NOTICE ", save_error)
@@ -102,8 +127,8 @@ func continue_barracks() -> bool:
 	var body := SaveStore.read_body()
 	var next = Session.new(data, breeding, officers)
 	if not next.read_text(body):
-		var bak := SaveStore.backup_corrupt("continue rejected save")
-		save_error = "The barracks save could not be read. A backup was kept at %s." % bak
+		SaveStore.backup_corrupt("continue rejected save")
+		save_error = "The barracks save could not be read. Start a new barracks or restore the backup."
 		notice = save_error
 		save_notice.emit(save_error)
 		return false
@@ -111,11 +136,23 @@ func continue_barracks() -> bool:
 	if session.living_ids().is_empty():
 		notice = "The saved barracks has no living officers."
 		return false
+	_apply_clock()
 	selected_officer = str(session.living_ids()[0])
 	army_officer = selected_officer
 	save_error = ""
+	persist()
 	goto("barracks")
 	return true
+
+
+func restore_backup() -> bool:
+	if not SaveStore.restore_backup():
+		notice = "No backup is available to restore."
+		save_notice.emit(notice)
+		return false
+	save_error = ""
+	notice = ""
+	return continue_barracks()
 
 
 func persist() -> void:
@@ -131,6 +168,8 @@ func persist() -> void:
 func goto(name: String) -> void:
 	screen = name
 	screen_changed.emit(name)
+	if DisplayServer.get_name() == "headless":
+		return
 	if name == "battle":
 		AudioBank.play_battle_bed()
 	else:
@@ -173,6 +212,8 @@ func finish_watch() -> void:
 
 
 func next_day() -> void:
+	if not OS.has_feature("qa_build"):
+		return
 	session.advance_day()
 	persist()
 	goto("campaign")
@@ -180,7 +221,12 @@ func next_day() -> void:
 
 func _apply_clock() -> void:
 	if qa_build and str(flags.get("clock", "")) != "":
-		session.use_clock(str(flags["clock"]))
+		var iso := str(flags["clock"])
+		if not Civil.is_iso(iso):
+			print("CLOCK_REJECTED ", iso)
+			session.sync_system_clock()
+			return
+		session.use_clock(iso)
 		return
 	session.sync_system_clock()
 

@@ -10,6 +10,7 @@ const PATHS := {
 }
 
 var _players: Dictionary = {}
+var _oneshots: Array = []
 var _music: AudioStreamPlayer
 var _ambience: AudioStreamPlayer
 var enabled := true
@@ -34,12 +35,22 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	_stop(_music)
-	_stop(_ambience)
-	for child in get_children():
+	shutdown()
+
+
+func shutdown() -> void:
+	_oneshots.clear()
+	var kids := get_children()
+	for child in kids:
 		if child is AudioStreamPlayer:
-			(child as AudioStreamPlayer).stop()
-			(child as AudioStreamPlayer).stream = null
+			var player := child as AudioStreamPlayer
+			player.stop()
+			player.stream = null
+			remove_child(player)
+			player.free()
+	_music = null
+	_ambience = null
+	_players.clear()
 
 
 func loaded_ok() -> bool:
@@ -102,7 +113,12 @@ func _play_oneshot(key: String) -> void:
 	p.stream = stream
 	p.bus = "Master"
 	add_child(p)
-	p.finished.connect(p.queue_free)
+	_oneshots.append(p)
+	p.finished.connect(func():
+		_oneshots.erase(p)
+		p.stream = null
+		p.queue_free()
+	)
 	p.play()
 
 
@@ -125,7 +141,7 @@ func _stop(player: AudioStreamPlayer) -> void:
 
 
 func _load_wav(path: String, loop: bool) -> AudioStream:
-	if ResourceLoader.exists(path):
+	if _imported_ready(path):
 		var loaded = load(path)
 		if loaded is AudioStream:
 			if loop and loaded is AudioStreamWAV:
@@ -146,6 +162,25 @@ func _load_wav(path: String, loop: bool) -> AudioStream:
 		wav.loop_begin = 0
 		wav.loop_end = int(wav.data.size() / 2)
 	return wav
+
+
+func _imported_ready(path: String) -> bool:
+	var imp := path + ".import"
+	if not FileAccess.file_exists(imp):
+		return false
+	var text := FileAccess.get_file_as_string(imp)
+	var key := "path=\""
+	var at := text.find(key)
+	if at < 0:
+		return false
+	var start := at + key.length()
+	var stop := text.find("\"", start)
+	if stop < 0:
+		return false
+	var dest := text.substr(start, stop - start)
+	if dest.begins_with("res://"):
+		dest = ProjectSettings.globalize_path(dest)
+	return FileAccess.file_exists(dest)
 
 
 func _wav_from_file(disk: String) -> AudioStreamWAV:

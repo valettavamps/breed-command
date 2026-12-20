@@ -15,6 +15,18 @@ var scenarios: Dictionary = {}
 var data
 var art
 var out_path := ""
+const LABEL_NUDGE := {
+	"ashford_crossroads": Vector2(-86, 40),
+	"fort_corwen": Vector2(36, -78),
+	"harrow_wood": Vector2(-170, 36),
+	"kestrel_ridge": Vector2(-86, 40),
+	"blackwater_ford": Vector2(-176, 42),
+	"millbrook_bridge": Vector2(-176, -70),
+	"saint_aubin_redoubt": Vector2(34, 42),
+	"greyfriars_heights": Vector2(-86, 40),
+	"the_thornwood": Vector2(28, -70),
+	"castle_varne": Vector2(-86, 40),
+}
 
 
 func _ready() -> void:
@@ -118,15 +130,16 @@ func _draw_pins(font: Font) -> void:
 		art.draw_texture_rect(self, flag, Rect2(pin.x + 18, pin.y - fsz.y * 0.42, fsz.x * 0.32, fsz.y * 0.32))
 		var on_board := _on_board(id)
 		var ink: Color = ART["ink"]
-		art.draw_paper(self, Rect2(pin.x - 78, pin.y + 28, 168, 40))
-		draw_string(font, Vector2(pin.x - 74, pin.y + 44), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, 160, 12, ink)
+		var nudge: Vector2 = LABEL_NUDGE.get(id, Vector2(-78, 36))
+		art.draw_paper(self, Rect2(pin.x + nudge.x, pin.y + nudge.y, 168, 40))
+		draw_string(font, Vector2(pin.x + nudge.x + 4, pin.y + nudge.y + 16), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, 160, 12, ink)
 		var note := _terrain_name(str(loc["terrain"]))
 		if bool(loc["fort"]):
 			note += " fort"
 		if on_board:
 			note += " · today"
-		draw_string(font, Vector2(pin.x - 74, pin.y + 60), note, HORIZONTAL_ALIGNMENT_LEFT, 160, 11, ART["muted"])
-		art.draw_icon(self, art.icon_rel("terrain", str(loc["terrain"])), Vector2(pin.x - 86, pin.y + 4), 20)
+		draw_string(font, Vector2(pin.x + nudge.x + 4, pin.y + nudge.y + 32), note, HORIZONTAL_ALIGNMENT_LEFT, 160, 11, ART["muted"])
+		art.draw_icon(self, art.icon_rel("terrain", str(loc["terrain"])), Vector2(pin.x - 28, pin.y - 8), 18)
 
 
 func _draw_board(font: Font, x: float, y: float, w: float, h: float) -> void:

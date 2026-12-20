@@ -6,14 +6,17 @@ const ART = Palette.ART
 
 var status: Label
 var oid := ""
+var first_btn: Button
 
 
 func _ready() -> void:
 	UI.full_rect(self)
 	UI.backdrop(self, Game.art, "backdrops/backdrop_barracks_room_00.png")
 	oid = Game.army_officer
-	if oid == "" and not Game.session.living_ids().is_empty():
-		oid = str(Game.session.living_ids()[0])
+	if oid == "" or Game.session.living(oid).is_empty():
+		if not Game.session.living_ids().is_empty():
+			oid = str(Game.session.living_ids()[0])
+			Game.army_officer = oid
 	var army: Dictionary = Game.session.army_for(oid)
 	if int(army.get("units", {}).get("infantry", 0)) + int(army.get("units", {}).get("cavalry", 0)) + int(army.get("units", {}).get("cannon", 0)) == 0:
 		Game.session.set_army(oid, Game.session.suggest_army(oid), str(Game.data.stance_ids[0]))
@@ -25,15 +28,23 @@ func _ready() -> void:
 	margin.add_theme_constant_override("margin_right", 16)
 	margin.add_theme_constant_override("margin_bottom", 12)
 	add_child(margin)
+	var paper := UI.paper_panel(margin)
+	UI.full_rect(paper)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	paper.add_child(scroll)
 	var root := VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override("separation", 8)
-	margin.add_child(root)
+	scroll.add_child(root)
 	UI.nav_bar(root, "army")
 	var who: Dictionary = Game.session.living(oid)
 	var spent: int = Game.data.army_points(army.get("units", {}))
 	var budget: int = Game.session.rank_budget(oid)
-	root.add_child(UI.label("Army builder    %s    budget %d    spent %d" % [Game.session.display_name(who), budget, spent], 22))
+	root.add_child(UI.label_line("Army builder    %s    budget %d    spent %d" % [Game.session.display_name(who), budget, spent], 22))
 	var pick := OptionButton.new()
+	pick.focus_mode = Control.FOCUS_ALL
 	var ids: Array = Game.session.living_ids()
 	for i in ids.size():
 		pick.add_item(Game.session.display_name(Game.session.living(str(ids[i]))), i)
@@ -47,16 +58,21 @@ func _ready() -> void:
 	root.add_child(pick)
 	for id in Game.data.unit_ids:
 		root.add_child(_unit_row(str(id), army))
-	root.add_child(UI.label("Stance", 18))
+	root.add_child(UI.label_line("Stance", 18))
 	var stances := HBoxContainer.new()
+	stances.add_theme_constant_override("separation", 8)
 	root.add_child(stances)
 	for sid in Game.data.stance_ids:
 		var stance := str(sid)
 		var btn := UI.button(_stance_name(stance), Game.art.tex(Game.art.icon_rel("stance", stance)))
+		btn.custom_minimum_size = Vector2(160, 44)
 		btn.pressed.connect(func(): _set_stance(stance))
 		stances.add_child(btn)
-	root.add_child(UI.label("Formations (chosen by the officer in battle)", 16, ART["muted"]))
+		if first_btn == null:
+			first_btn = btn
+	root.add_child(UI.label_line("Formations (chosen by the officer in battle)", 16, ART["muted"]))
 	var forms := HBoxContainer.new()
+	forms.add_theme_constant_override("separation", 10)
 	root.add_child(forms)
 	for fid in Game.data.formation_ids:
 		var cell := VBoxContainer.new()
@@ -65,33 +81,53 @@ func _ready() -> void:
 		icon.custom_minimum_size = Vector2(36, 36)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		cell.add_child(icon)
-		cell.add_child(UI.label(_formation_name(str(fid)), 12))
+		cell.add_child(UI.label_line(_formation_name(str(fid)), 12))
 		forms.add_child(cell)
 	var fight := UI.button("Skirmish")
 	fight.pressed.connect(_skirmish)
 	root.add_child(fight)
 	status = UI.label(_skirmish_line(), 16, ART["ink"])
 	root.add_child(status)
+	if first_btn != null:
+		UI.grab(first_btn)
+	else:
+		UI.grab(pick)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		Game.goto("barracks")
+		get_viewport().set_input_as_handled()
 
 
 func _unit_row(unit_id: String, army: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
+	row.custom_minimum_size = Vector2(0, 44)
 	var icon := TextureRect.new()
 	icon.texture = Game.art.tex(Game.art.icon_rel("unit", unit_id))
 	icon.custom_minimum_size = Vector2(32, 32)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(icon)
 	var count := int(army.get("units", {}).get(unit_id, 0))
-	row.add_child(UI.label("%s    %d" % [str(Game.data.unit_name.get(unit_id, unit_id)), count], 18))
-	var minus := UI.button("-")
+	var lab := UI.label_line("%s    %d" % [str(Game.data.unit_name.get(unit_id, unit_id)), count], 18)
+	lab.custom_minimum_size = Vector2(220, 32)
+	lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(lab)
+	var minus := UI.button("−")
 	minus.custom_minimum_size = Vector2(48, 40)
+	minus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	minus.pressed.connect(func(): _bump(unit_id, -1))
 	row.add_child(minus)
 	var plus := UI.button("+")
 	plus.custom_minimum_size = Vector2(48, 40)
+	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	plus.pressed.connect(func(): _bump(unit_id, 1))
 	row.add_child(plus)
+	if first_btn == null:
+		first_btn = plus
 	return row
 
 

@@ -55,5 +55,9 @@ func _run() -> void:
 		print("mute bus failed")
 		ok = false
 	AudioServer.set_bus_mute(0, false)
+	bank.shutdown()
+	for _i in "abcdefgh".length():
+		await process_frame
+	await create_timer(1).timeout
 	print("AC10 pass=", ok)
 	quit(0 if ok else 1)

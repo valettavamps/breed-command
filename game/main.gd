@@ -60,6 +60,8 @@ func _on_screen(name: String) -> void:
 
 
 func _read_shot_args() -> void:
+	if not OS.has_feature("qa_build"):
+		return
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
 		args = OS.get_cmdline_args()
@@ -87,6 +89,9 @@ func _run_shots() -> void:
 	Game.breed_left = str(ids[0])
 	Game.breed_right = str(ids[1])
 	await _shot_screen("breeding", "breeding.png")
+	await _shot_screen("army", "army.png")
+	Game.session.set_heraldry({"primary": "crimson", "secondary": "gold", "pattern": "saltire", "emblem": "eagle", "house": "Hawthorne"})
+	Game.persist()
 	await _shot_screen("heraldry", "heraldry.png")
 	await _shot_screen("settings", "settings.png")
 	Game.session.use_clock("2026-11-23T00:05:00Z")
@@ -103,8 +108,19 @@ func _run_shots() -> void:
 			Game.take_assignment(str(opt.get("option_id", "")))
 			break
 	Game.battle_replay = false
-	await _shot_screen("battle", "battle_live_10slots.png", 0.8)
+	await _shot_screen("battle", "battle_live_10slots.png", 1.2)
 	if Game.battle_index >= 0:
+		var battle = host.get_child(0)
+		if battle != null and battle.has_method("_step"):
+			var guard := 0
+			while guard < 40 and not bool(battle.get("ended")):
+				battle._step(1)
+				guard += 1
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var end_img := get_viewport().get_texture().get_image()
+			end_img.save_png(shot_dir.path_join("battle_end.png"))
+			print("V1_SHOT ", shot_dir.path_join("battle_end.png"))
 		Game.session.finish_watch(Game.battle_index)
 		Game.persist()
 	await _shot_screen("archive", "replay_archive.png")

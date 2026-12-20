@@ -19,9 +19,12 @@ var stats: Label
 var slider: HSlider
 var speed_btn: Button
 var acc := 0.0
+var anim_t := 0.0
 var entry: Dictionary = {}
 var live_hud := false
 var replay_hud := false
+var continue_btn: Button
+var banner: Control
 
 
 func _ready() -> void:
@@ -44,9 +47,18 @@ func _ready() -> void:
 	if Game.battle_replay or str(entry.get("viewing", "")) != "first":
 		playing = true
 	_refresh()
+	if live_hud and messenger_btn != null:
+		UI.grab(messenger_btn)
+	elif replay_hud:
+		var play := find_child("ReplayPlay", true, false)
+		if play is Control:
+			UI.grab(play)
 
 
 func _process(delta: float) -> void:
+	anim_t += delta
+	if field != null:
+		field.queue_redraw()
 	if log.is_empty() or ended or not playing:
 		return
 	acc += delta * speed
@@ -54,6 +66,16 @@ func _process(delta: float) -> void:
 		return
 	acc = 0.0
 	_step(1)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if ended and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel")):
+		_leave_battle()
+		get_viewport().set_input_as_handled()
+		return
+	if replay_hud and event.is_action_pressed("ui_cancel"):
+		Game.goto("archive")
+		get_viewport().set_input_as_handled()
 
 
 func _build_slots() -> void:
@@ -73,17 +95,24 @@ func _build_hud() -> void:
 	top.offset_left = 12
 	top.offset_right = -12
 	top.offset_top = 8
-	top.offset_bottom = 70
+	top.offset_bottom = 78
 	add_child(top)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	top.add_child(row)
+	banner = UI.HeraldryBanner.new()
+	banner.custom_minimum_size = Vector2(48, 58)
+	row.add_child(banner)
 	var col := VBoxContainer.new()
-	top.add_child(col)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
 	var heading := "First viewing"
 	replay_hud = Game.battle_replay or str(entry.get("viewing", "")) != "first"
 	if replay_hud:
 		heading = "Replay"
-	hud_title = UI.label("%s    %s    House %s" % [heading, Game.session.label_terrain(str(entry.get("terrain", ""))), Game.session.house], 20)
+	hud_title = UI.label_line("%s    %s    House %s" % [heading, Game.session.label_terrain(str(entry.get("terrain", ""))), Game.session.house], 20)
 	col.add_child(hud_title)
-	col.add_child(UI.label("Blues vs Reds", 16, ART["blue"]))
+	col.add_child(UI.label_line("Blues vs Reds", 16, ART["blue"]))
 
 	live_hud = (not replay_hud) and str(entry.get("viewing", "")) == "first"
 	if live_hud:
@@ -97,8 +126,8 @@ func _build_hud() -> void:
 		messenger_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		messenger_box.offset_left = -300
 		messenger_box.offset_right = 300
-		messenger_box.offset_top = 76
-		messenger_box.offset_bottom = 168
+		messenger_box.offset_top = 84
+		messenger_box.offset_bottom = 176
 		add_child(messenger_box)
 		var mrow := HBoxContainer.new()
 		mrow.add_theme_constant_override("separation", 10)
@@ -130,7 +159,7 @@ func _build_hud() -> void:
 		overlay.offset_top = -64
 		overlay.offset_bottom = -12
 	add_child(overlay)
-	stats = UI.label("", 14)
+	stats = UI.label_line("", 14)
 	overlay.add_child(stats)
 
 	if replay_hud:
@@ -139,8 +168,8 @@ func _build_hud() -> void:
 
 func field_top() -> float:
 	if live_hud:
-		return 176.0
-	return 80.0
+		return 184.0
+	return 88.0
 
 
 func field_bottom() -> float:
@@ -172,6 +201,7 @@ func _build_replay_bar() -> void:
 	back.pressed.connect(func(): Game.goto("archive"))
 	bar.add_child(back)
 	var play := UI.button("Play")
+	play.name = "ReplayPlay"
 	play.custom_minimum_size = Vector2(90, 44)
 	play.pressed.connect(func(): playing = true)
 	bar.add_child(play)
@@ -195,6 +225,7 @@ func _build_replay_bar() -> void:
 	slider.min_value = 0
 	slider.max_value = max(0, (log.get("ticks", []) as Array).size() - 1)
 	slider.step = 1
+	slider.focus_mode = Control.FOCUS_ALL
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value_changed.connect(func(v: float):
 		tick_i = int(v)
@@ -303,6 +334,25 @@ func _show_end() -> void:
 		hud_title.text = line
 	if messenger_box != null:
 		messenger_box.visible = false
+	if continue_btn == null:
+		continue_btn = UI.button("Continue" if not replay_hud else "Back to Archive")
+		continue_btn.custom_minimum_size = Vector2(240, 52)
+		continue_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		continue_btn.offset_left = -120
+		continue_btn.offset_right = 120
+		continue_btn.offset_top = -168 if replay_hud else -128
+		continue_btn.offset_bottom = -116 if replay_hud else -76
+		continue_btn.pressed.connect(_leave_battle)
+		add_child(continue_btn)
+	continue_btn.visible = true
+	UI.grab(continue_btn)
+
+
+func _leave_battle() -> void:
+	if replay_hud:
+		Game.goto("archive")
+	else:
+		Game.goto("campaign")
 
 
 func slot_frac(side: String, slot: Dictionary, state: Dictionary) -> float:
@@ -317,6 +367,77 @@ func slot_frac(side: String, slot: Dictionary, state: Dictionary) -> float:
 	var reserve: Dictionary = state.get("reserve", {})
 	var now := float(troops.get(unit, 0)) + float(reserve.get(unit, 0))
 	return clampf(now / initial, 0.0, 1.0)
+
+
+func anim_state(unit: String, side: String, tick: Dictionary) -> String:
+	if _side_routed(side, tick):
+		return "rout"
+	var events: Array = tick.get("events", [])
+	var saw_charge := false
+	var saw_fire := false
+	var saw_advance := false
+	for ev in events:
+		if not (ev is Dictionary):
+			continue
+		var kind := str(ev.get("type", ev.get("event", "")))
+		var ev_side := str(ev.get("side", ""))
+		if ev_side != "" and ev_side != side:
+			continue
+		if kind == "charge" or kind == "melee":
+			saw_charge = true
+		elif kind == "volley" or kind == "cannon" or kind == "canister":
+			saw_fire = true
+		elif kind == "advance":
+			saw_advance = true
+	var art_id: String = Game.art.unit_art_id(unit)
+	if saw_charge:
+		if art_id == "cavalry":
+			return "charge"
+		return "fire"
+	if saw_fire:
+		if art_id == "cavalry":
+			return "charge"
+		return "fire"
+	if saw_advance:
+		return "advance"
+	return "idle"
+
+
+func _side_routed(side: String, tick: Dictionary) -> bool:
+	for ev in tick.get("events", []):
+		if ev is Dictionary and str(ev.get("type", "")) == "rout" and str(ev.get("side", side)) == side:
+			return true
+	var state: Dictionary = tick.get("state", {}).get(side, {})
+	return bool(state.get("routed", false))
+
+
+func engage_gap(w: float) -> float:
+	var ticks: Array = log.get("ticks", [])
+	if ticks.is_empty():
+		return w * 0.42
+	var cur: Dictionary = ticks[tick_i]
+	var dist := float(cur.get("distance", 0))
+	var far := dist
+	for tick in ticks:
+		far = maxf(far, float((tick as Dictionary).get("distance", 0)))
+	var prev := dist
+	if tick_i > 0:
+		prev = float((ticks[tick_i - 1] as Dictionary).get("distance", dist))
+	var blend := 0.0
+	if playing and not ended:
+		blend = clampf(acc / 0.45, 0.0, 1.0)
+	var shown := lerpf(prev, dist, blend)
+	var margin := 220.0
+	var full_gap := w - 2.0 * margin
+	if full_gap < 0.0:
+		full_gap = 0.0
+	var min_gap := 260.0
+	if min_gap > full_gap:
+		min_gap = full_gap
+	var gap := min_gap
+	if far > 0.0:
+		gap = min_gap + (shown / far) * (full_gap - min_gap)
+	return gap
 
 
 class _Field extends Control:
@@ -345,6 +466,23 @@ class _Field extends Control:
 		var bottom: float = viewer.field_bottom()
 		var slot_h := (bottom - top) / float(max(rows, 1))
 		var state: Dictionary = tick.get("state", {}).get(side, {})
+		var routed: bool = viewer._side_routed(side, tick)
+		var gap: float = viewer.engage_gap(w)
+		var x_base := (w - gap) * 0.5
+		if reds:
+			x_base = (w + gap) * 0.5
+		if routed:
+			if reds:
+				x_base = w - 160.0
+			else:
+				x_base = 160.0
+		var flag_rel := "map/map_flag_reds_00.png" if reds else "map/map_flag_blues_00.png"
+		var flag_tex: Texture2D = Game.art.tex_for_side(flag_rel, reds)
+		if flag_tex != null:
+			var fsz: Vector2 = Game.art.size_of(flag_rel)
+			var fw := fsz.x * 0.28
+			var fh := fsz.y * 0.28
+			draw_texture_rect(flag_tex, Rect2(x_base - fw * 0.5, top + 4.0, fw, fh), false)
 		for i in n:
 			var slot: Dictionary = row[i]
 			var frac: float = viewer.slot_frac(side, slot, state)
@@ -352,13 +490,19 @@ class _Field extends Control:
 				continue
 			var col := i % cols
 			var row_i := int(i / cols)
-			var x := 90.0 + float(col) * 110.0
+			var x_off := -36.0 + float(col) * 78.0
 			if reds:
-				x = w - 200.0 + float(col) * 110.0
+				x_off = 36.0 - float(col) * 78.0
+			var x := x_base + x_off
 			var y := top + float(row_i) * slot_h + slot_h - 16.0
 			var unit := str(slot.get("unit", "infantry"))
-			var rel: String = Game.art.unit_frame_path(unit, "idle", 1)
-			var tex: Texture2D = Game.art.tex(rel)
+			var anim: String = viewer.anim_state(unit, side, tick)
+			var frames: int = Game.art.unit_frame_count(unit, anim)
+			if frames <= 0:
+				frames = 1
+			var frame := 1 + (int(viewer.tick_i + viewer.anim_t * 6.0) % frames)
+			var rel: String = Game.art.unit_frame_path(unit, anim, frame)
+			var tex: Texture2D = Game.art.tex_for_side(rel, reds)
 			if tex != null:
 				var canvas: Vector2 = Game.art.size_of(rel)
 				var fit := 0.36
@@ -367,10 +511,6 @@ class _Field extends Control:
 				var dw := canvas.x * fit
 				var dh := canvas.y * fit
 				var modulate := Color(1, 1, 1, 0.45 + 0.55 * frac)
-				if reds:
-					modulate = Color(1.0, 0.75, 0.72, modulate.a)
-				else:
-					modulate = Color(0.75, 0.82, 1.0, modulate.a)
 				draw_texture_rect(tex, Rect2(x - dw * 0.5, y - dh, dw, dh), false, modulate)
 			var label := "%d" % int(round(frac * 100.0))
 			draw_string(ThemeDB.fallback_font, Vector2(x - 10, y + 12.0), label, HORIZONTAL_ALIGNMENT_LEFT, 40, 12, ART["ink"])

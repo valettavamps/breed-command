@@ -1,9 +1,9 @@
 extends RefCounted
 ## Single parser for process flags.
 ## AC-8-PUBLIC-FLAGS-IGNORED: a public/default launch ignores --scope-id,
-## --clock, --local-clock and --net-state. Those four apply only when a QA
-## build feature is set, --qa-mode is present, a headless --script harness
-## is running, or a screenshot driver (--shot / --out) is invoked.
+## --clock, --local-clock and --net-state. Those four apply only when the
+## exported binary carries the qa_build feature. Headless --script harnesses
+## parse flags themselves and do not go through qa_enabled().
 
 const FLAG_SCOPE := "--scope-id"
 const FLAG_CLOCK := "--clock"
@@ -25,21 +25,8 @@ static func cmdline_args() -> PackedStringArray:
 	return _after_dash(OS.get_cmdline_args())
 
 
-static func qa_enabled(args: PackedStringArray = PackedStringArray()) -> bool:
-	if OS.has_feature("qa_build"):
-		return true
-	var probe := args
-	if probe.is_empty():
-		probe = cmdline_args()
-	for a in probe:
-		var token := str(a)
-		if token == FLAG_QA or token == FLAG_SHOT or token == FLAG_OUT:
-			return true
-	var all := OS.get_cmdline_args()
-	for a in all:
-		if str(a) == FLAG_QA:
-			return true
-	return false
+static func qa_enabled(_args: PackedStringArray = PackedStringArray()) -> bool:
+	return OS.has_feature("qa_build")
 
 
 static func parse_user_args(args: PackedStringArray) -> Dictionary:

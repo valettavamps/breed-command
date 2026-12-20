@@ -35,6 +35,25 @@ func _ready() -> void:
 	body.add_child(_side_column())
 	status = UI.label("", 16, ART["blue"])
 	root.add_child(status)
+	var first := _first_focus(self)
+	if first != null:
+		UI.grab(first)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		Game.goto("title")
+		get_viewport().set_input_as_handled()
+
+
+func _first_focus(node: Node) -> Control:
+	if node is Button and not (node as Button).disabled:
+		return node
+	for child in node.get_children():
+		var found := _first_focus(child)
+		if found != null:
+			return found
+	return null
 
 
 func _living_column() -> Control:
@@ -72,9 +91,6 @@ func _side_column() -> Control:
 	var release := UI.button("Release selected")
 	release.pressed.connect(_release)
 	wrap.add_child(release)
-	var next := UI.button("Next day")
-	next.pressed.connect(func(): Game.next_day())
-	wrap.add_child(next)
 	wrap.add_child(UI.label("Ghosts", 18, ART["ghost"]))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -91,7 +107,7 @@ func _side_column() -> Control:
 	return wrap
 
 
-func _officer_row(oid: String, ghost: bool) -> Button:
+func _officer_row(oid: String, ghost: bool) -> Control:
 	var who: Dictionary = Game.session.living(oid)
 	if who.is_empty():
 		who = Game.session.barracks["ghosts"][oid]
@@ -99,9 +115,20 @@ func _officer_row(oid: String, ghost: bool) -> Button:
 	var text := "%s    %s    Wis %s" % [Game.session.display_name(who), rank, Game.session.show_whole(float(who.get("wisdom", 0)))]
 	if ghost:
 		text = "Ghost  " + text
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var frame := Panel.new()
+	frame.custom_minimum_size = Vector2(44, 52)
+	var style := StyleBoxFlat.new()
+	style.bg_color = UI.heraldry_secondary()
+	style.border_color = UI.heraldry_primary()
+	style.set_border_width_all(4)
+	frame.add_theme_stylebox_override("panel", style)
+	row.add_child(frame)
 	var btn := UI.button(text)
 	btn.custom_minimum_size = Vector2(0, 56)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if not ghost:
 		btn.pressed.connect(func():
 			Game.selected_officer = oid
@@ -110,7 +137,8 @@ func _officer_row(oid: String, ghost: bool) -> Button:
 		)
 	else:
 		btn.disabled = true
-	return btn
+	row.add_child(btn)
+	return row
 
 
 func _train(skill: String) -> void:

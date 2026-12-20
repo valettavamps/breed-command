@@ -30,7 +30,8 @@ func _draw_battle(art, font: Font, w: float, h: float) -> void:
 	var cur: Dictionary = ticks[viewer.tick_i]
 	var dist := float(cur.get("distance", 0))
 	art.draw_paper(self, Rect2(16, 12, w - 32, 78))
-	var title := viewer.terrain_id.replace("_", " ").capitalize()
+	var terrain_name := str(viewer.terrain_id).replace("_", " ").capitalize()
+	var title: String = terrain_name
 	if viewer.fort:
 		title += "    fort"
 	if _qa_hud():

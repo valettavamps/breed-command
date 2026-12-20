@@ -1,5 +1,6 @@
 .godot/
 sim_out/
+build/
 *.translation
 .import/
 *.uid

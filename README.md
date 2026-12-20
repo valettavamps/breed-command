@@ -17,7 +17,7 @@ Output is `sim_out/<suite>.json`. Each check carries `fixture_id` = `<check id>@
 
 `--suite` accepts `ac1`, `ac2`, `ac6`, `CLK`, `AC9`, `all`, or any implemented check id (`B5`, `B14`, `B14-info`, `B15`, `S6`, `E7`, `LITERALS`, and the rest of the battle checks in this tree). `--trial N` runs that trial index only. `--out` writes the suite file (a directory ending in `/` gets `<suite>.json` inside it).
 
-`--scope-id`, `--clock`, `--local-clock`, and `--net-state` are parsed in `scripts/launch_flags.gd`. A public launch of the main scene ignores those four flags. They apply only for a QA build (`qa_build` / `--qa-mode`) or the headless harness and screenshot drivers. Launch the game with `godot --path .` to open the Title screen. Saves go to `user://save_v1.json`.
+`--scope-id`, `--clock`, `--local-clock`, and `--net-state` are parsed in `scripts/launch_flags.gd`. A public launch of the main scene ignores those four flags and `--v1-shots`. They apply only when the exported binary has the `qa_build` feature. Headless `--script` harnesses still parse `--clock` / `--scope-id` themselves. Launch the game with `godot --path .` to open the Title screen. Saves go to `user://save_v1.json`.
 
 ## What is in the tree
 

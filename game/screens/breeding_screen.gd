@@ -47,6 +47,18 @@ func _ready() -> void:
 	root.add_child(breed)
 	status = UI.label("", 16, ART["blue"])
 	root.add_child(status)
+	var picks_opt := picks.get_child(0)
+	if picks_opt != null:
+		for child in picks_opt.get_children():
+			if child is OptionButton:
+				UI.grab(child)
+				break
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		Game.goto("barracks")
+		get_viewport().set_input_as_handled()
 
 
 func _parent_picker(caption: String, left: bool) -> Control:
@@ -192,4 +204,7 @@ class _PortraitDraw extends Control:
 		if officer.is_empty() or Game.art == null:
 			return
 		Game.art.draw_portrait(self, officer, pedigree, Game.data.parsed["ranks"]["ranks"], Rect2(0, 0, size.x, size.y))
-		draw_rect(Rect2(0, 0, size.x, size.y), Color(0.72, 0.56, 0.22), false, 3.0)
+		var secondary: Color = Game.heraldry_color(str(Game.session.heraldry.get("secondary", "gold")))
+		var primary: Color = Game.heraldry_color(str(Game.session.heraldry.get("primary", "navy")))
+		draw_rect(Rect2(0, 0, size.x, size.y), secondary, false, 3.0)
+		draw_rect(Rect2(2, 2, size.x - 4, size.y - 4), primary, false, 3.0)

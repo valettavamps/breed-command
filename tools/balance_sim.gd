@@ -271,6 +271,12 @@ func _clock_from_flags(flags: Dictionary):
 	var net := str(flags["net_state"])
 	var server := str(flags["clock"])
 	var local := str(flags["local_clock"])
+	if server != "" and not Civil.is_iso(server):
+		print("CLOCK_REJECTED ", server)
+		server = ""
+	if local != "" and not Civil.is_iso(local):
+		print("CLOCK_REJECTED ", local)
+		local = ""
 	if net == "synced" and server != "" and local != "":
 		clock.set_synced(Civil.unix_from_iso(server), Civil.unix_from_iso(local))
 	elif net == "synced" and server != "":
