@@ -4,6 +4,7 @@ extends Control
 const UI = preload("res://game/ui_kit.gd")
 const Palette = preload("res://viewer/placeholder_art.gd")
 const ART = Palette.ART
+const Formations = preload("res://game/formation_layout.gd")
 
 var log: Dictionary = {}
 var slots := {"A": [], "B": []}
@@ -167,16 +168,12 @@ func _build_hud() -> void:
 
 
 func field_top() -> float:
-	if live_hud:
-		return 184.0
-	return 88.0
+	return Formations.play_field_top(live_hud)
 
 
 func field_bottom() -> float:
 	var h := get_viewport().get_visible_rect().size.y
-	if replay_hud:
-		return h - 156.0
-	return h - 72.0
+	return Formations.play_field_bottom(h, replay_hud)
 
 
 func _build_replay_bar() -> void:
@@ -336,12 +333,12 @@ func _show_end() -> void:
 		messenger_box.visible = false
 	if continue_btn == null:
 		continue_btn = UI.button("Continue" if not replay_hud else "Back to Archive")
-		continue_btn.custom_minimum_size = Vector2(240, 52)
-		continue_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		continue_btn.offset_left = -120
-		continue_btn.offset_right = 120
-		continue_btn.offset_top = -168 if replay_hud else -128
-		continue_btn.offset_bottom = -116 if replay_hud else -76
+		continue_btn.custom_minimum_size = Vector2(220, 48)
+		continue_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		continue_btn.offset_left = -248
+		continue_btn.offset_right = -20
+		continue_btn.offset_top = 86
+		continue_btn.offset_bottom = 134
 		continue_btn.pressed.connect(_leave_battle)
 		add_child(continue_btn)
 	continue_btn.visible = true
@@ -460,41 +457,47 @@ class _Field extends Control:
 		var n: int = row.size()
 		if n == 0:
 			return
-		var cols := 2
-		var rows := int(ceil(float(n) / float(cols)))
 		var top: float = viewer.field_top()
 		var bottom: float = viewer.field_bottom()
-		var slot_h := (bottom - top) / float(max(rows, 1))
 		var state: Dictionary = tick.get("state", {}).get(side, {})
 		var routed: bool = viewer._side_routed(side, tick)
 		var gap: float = viewer.engage_gap(w)
-		var x_base := (w - gap) * 0.5
+		var front_x := (w - gap) * 0.5
+		var rear_x := front_x - 118.0
 		if reds:
-			x_base = (w + gap) * 0.5
+			front_x = (w + gap) * 0.5
+			rear_x = front_x + 118.0
 		if routed:
 			if reds:
-				x_base = w - 160.0
+				front_x = w - 210.0
+				rear_x = w - 92.0
 			else:
-				x_base = 160.0
+				front_x = 210.0
+				rear_x = 92.0
+		var fid: String = Formations.formation_id(viewer.log, side)
+		var seed: int = Formations.battle_seed(viewer.log, viewer.entry)
+		var laid: Dictionary = Formations.layout(row, fid, reds, front_x, rear_x, top, bottom, routed, seed)
 		var flag_rel := "map/map_flag_reds_00.png" if reds else "map/map_flag_blues_00.png"
 		var flag_tex: Texture2D = Game.art.tex_for_side(flag_rel, reds)
 		if flag_tex != null:
 			var fsz: Vector2 = Game.art.size_of(flag_rel)
 			var fw := fsz.x * 0.28
 			var fh := fsz.y * 0.28
-			draw_texture_rect(flag_tex, Rect2(x_base - fw * 0.5, top + 4.0, fw, fh), false)
-		for i in n:
+			var banner: Vector2 = laid.get("banner", Vector2(rear_x, (top + bottom) * 0.5))
+			draw_texture_rect(flag_tex, Rect2(banner.x - fw * 0.5, banner.y - fh - 8.0, fw, fh), false)
+		var sprite_h := 78.0
+		for point in laid.get("points", []):
+			var item: Dictionary = point
+			var i := int(item.get("index", 0))
+			if i < 0 or i >= n:
+				continue
 			var slot: Dictionary = row[i]
 			var frac: float = viewer.slot_frac(side, slot, state)
 			if frac <= 0.0:
 				continue
-			var col := i % cols
-			var row_i := int(i / cols)
-			var x_off := -36.0 + float(col) * 78.0
-			if reds:
-				x_off = 36.0 - float(col) * 78.0
-			var x := x_base + x_off
-			var y := top + float(row_i) * slot_h + slot_h - 16.0
+			var pos: Vector2 = item.get("pos", Vector2.ZERO)
+			var x := pos.x
+			var y := pos.y
 			var unit := str(slot.get("unit", "infantry"))
 			var anim: String = viewer.anim_state(unit, side, tick)
 			var frames: int = Game.art.unit_frame_count(unit, anim)
@@ -505,12 +508,13 @@ class _Field extends Control:
 			var tex: Texture2D = Game.art.tex_for_side(rel, reds)
 			if tex != null:
 				var canvas: Vector2 = Game.art.size_of(rel)
-				var fit := 0.36
+				var fit := 0.34
 				if canvas.y > 0.0:
-					fit = minf((slot_h * 0.78) / canvas.y, 0.38)
+					fit = minf(sprite_h / canvas.y, 0.36)
 				var dw := canvas.x * fit
 				var dh := canvas.y * fit
 				var modulate := Color(1, 1, 1, 0.45 + 0.55 * frac)
 				draw_texture_rect(tex, Rect2(x - dw * 0.5, y - dh, dw, dh), false, modulate)
 			var label := "%d" % int(round(frac * 100.0))
-			draw_string(ThemeDB.fallback_font, Vector2(x - 10, y + 12.0), label, HORIZONTAL_ALIGNMENT_LEFT, 40, 12, ART["ink"])
+			var lx := x - 28.0 if not reds else x + 10.0
+			draw_string(ThemeDB.fallback_font, Vector2(lx, y + 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, 40, 12, ART["ink"])

@@ -5,6 +5,7 @@ extends Node2D
 const ArtLib = preload("res://viewer/art_lib.gd")
 const Palette = preload("res://viewer/placeholder_art.gd")
 const ART = Palette.ART
+const Formations = preload("res://game/formation_layout.gd")
 
 var log: Dictionary = {}
 var slots := {"A": [], "B": []}
@@ -27,6 +28,7 @@ var props_root: Node2D
 var units_root: Node2D
 var hud: Node2D
 var unit_sprites: Dictionary = {}
+var banner_sprites: Dictionary = {}
 
 
 func _ready() -> void:
@@ -247,6 +249,8 @@ func _sync_units() -> void:
 	if ticks.is_empty() or phase == "end":
 		for key in unit_sprites.keys():
 			(unit_sprites[key] as Sprite2D).visible = false
+		for key in banner_sprites.keys():
+			(banner_sprites[key] as Sprite2D).visible = false
 		return
 	var cur: Dictionary = ticks[tick_i]
 	var rect := get_viewport().get_visible_rect()
@@ -275,18 +279,32 @@ func _sync_side(side: String, row: Array, gap: float, w: float, h: float, tick: 
 	var n: int = row.size()
 	if n == 0:
 		return
-	var cols := 2
-	var rows := int(ceil(float(n) / float(cols)))
-	var top := 150.0
-	var bottom := h - 130.0
-	var avail := bottom - top
-	var slot_h := avail / float(max(rows, 1))
+	var top: float = Formations.viewer_field_top()
+	var bottom: float = Formations.viewer_field_bottom(h)
 	var state: Dictionary = tick.get("state", {}).get(side, {})
 	var routed := _side_routed(side, tick)
-	var x_base := (w - gap) * 0.5
+	var front_x := (w - gap) * 0.5
+	var rear_x := front_x - 130.0
 	if reds:
-		x_base = (w + gap) * 0.5
-	for i in n:
+		front_x = (w + gap) * 0.5
+		rear_x = front_x + 130.0
+	if routed:
+		if reds:
+			front_x = w - 230.0
+			rear_x = w - 100.0
+		else:
+			front_x = 230.0
+			rear_x = 100.0
+	var fid: String = Formations.formation_id(log, side)
+	var seed: int = Formations.battle_seed(log)
+	var laid: Dictionary = Formations.layout(row, fid, reds, front_x, rear_x, top, bottom, routed, seed)
+	_sync_banner(side, reds, laid.get("banner", Vector2(rear_x, (top + bottom) * 0.5)))
+	var sprite_h := 92.0
+	for point in laid.get("points", []):
+		var item: Dictionary = point
+		var i := int(item.get("index", 0))
+		if i < 0 or i >= n:
+			continue
 		var slot: Dictionary = row[i]
 		var unit := str(slot.get("unit", ""))
 		var frac: float = _frac(side, unit, state)
@@ -294,7 +312,6 @@ func _sync_side(side: String, row: Array, gap: float, w: float, h: float, tick: 
 		var sprite: Sprite2D = unit_sprites.get(key, null)
 		if sprite == null:
 			sprite = Sprite2D.new()
-			sprite.material = art.make_tint_material(reds)
 			units_root.add_child(sprite)
 			unit_sprites[key] = sprite
 		sprite.set_meta("used", true)
@@ -308,21 +325,41 @@ func _sync_side(side: String, row: Array, gap: float, w: float, h: float, tick: 
 		var frame := 1 + (tick_i % frames)
 		var rel: String = art.unit_frame_path(unit, anim, frame)
 		art.apply_bottom_center(sprite, rel)
+		if reds:
+			sprite.texture = art.tex_for_side(rel, true)
+			sprite.material = null
+		else:
+			sprite.material = null
 		var canvas: Vector2 = art.size_of(rel)
 		var fit := 1.0
 		if canvas.y > 0.0:
-			fit = minf((slot_h * 0.82) / canvas.y, 0.52)
+			fit = minf(sprite_h / canvas.y, 0.48)
 		sprite.scale = Vector2(fit, fit)
 		sprite.flip_h = reds
-		var col := i % cols
-		var row_i := int(i / cols)
-		var x_off := -36.0 + float(col) * 72.0
-		if reds:
-			x_off = 36.0 - float(col) * 72.0
-		sprite.position = Vector2(x_base + x_off, top + float(row_i) * slot_h + slot_h)
+		var pos: Vector2 = item.get("pos", Vector2.ZERO)
+		sprite.position = pos
 		sprite.z_index = int(sprite.position.y)
 		sprite.visible = true
 		sprite.modulate = Color(1, 1, 1, 0.45 + 0.55 * frac)
+
+
+func _sync_banner(side: String, reds: bool, at: Vector2) -> void:
+	var sprite: Sprite2D = banner_sprites.get(side, null)
+	if sprite == null:
+		sprite = Sprite2D.new()
+		units_root.add_child(sprite)
+		banner_sprites[side] = sprite
+	var rel := "map/map_flag_reds_00.png" if reds else "map/map_flag_blues_00.png"
+	sprite.texture = art.tex_for_side(rel, reds) if reds else art.tex(rel)
+	sprite.material = null
+	sprite.centered = false
+	var sz: Vector2 = art.size_of(rel)
+	sprite.offset = Vector2(-sz.x * 0.16, -sz.y * 0.42)
+	sprite.scale = Vector2(0.32, 0.32)
+	sprite.position = at
+	sprite.z_index = int(at.y) - 1
+	sprite.visible = phase != "end"
+	sprite.flip_h = false
 
 
 func _unit_types(row: Array) -> Array:

@@ -3,6 +3,7 @@ extends Control
 const UI = preload("res://game/ui_kit.gd")
 const Palette = preload("res://viewer/placeholder_art.gd")
 const ART = Palette.ART
+const MapLabels = preload("res://game/map_labels.gd")
 
 var status: Label
 var opened: Dictionary = {}
@@ -191,6 +192,7 @@ func _rank_name(rank_id: String) -> String:
 
 class _MapPins extends Control:
 	var screen
+	var label_rows: Array = []
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -201,6 +203,10 @@ class _MapPins extends Control:
 			_place_pins()
 			queue_redraw()
 
+	func plate_rects() -> Array:
+		_place_pins()
+		return MapLabels.plates_of(label_rows)
+
 	func _build_pins() -> void:
 		for child in get_children():
 			child.queue_free()
@@ -209,17 +215,18 @@ class _MapPins extends Control:
 			var row: Dictionary = loc
 			var id := str(row.get("id", ""))
 			var btn := Button.new()
-			btn.text = str(row.get("name", id))
+			btn.text = ""
 			btn.focus_mode = Control.FOCUS_ALL
 			btn.flat = true
-			btn.custom_minimum_size = Vector2(120, 28)
+			btn.custom_minimum_size = Vector2(28, 28)
+			btn.tooltip_text = str(row.get("name", id))
 			btn.pressed.connect(func(): screen.select_location(id))
 			add_child(btn)
 			if screen.first_pin == null:
 				screen.first_pin = btn
 		_place_pins()
 
-	func _place_pins() -> void:
+	func _pin_rows() -> Array:
 		var places: Array = Game.data.parsed["campaign"]["locations"]
 		var sx := size.x / 1280.0
 		var sy := size.y / 720.0
@@ -227,32 +234,46 @@ class _MapPins extends Control:
 			sx = 1.0
 		if sy <= 0.0:
 			sy = 1.0
+		var pins: Array = []
+		for i in places.size():
+			var loc: Dictionary = places[i]
+			var id := str(loc.get("id", ""))
+			var pin: Vector2 = Game.art.MAP_PINS.get(id, Vector2(200 + i * 40, 360))
+			pins.append({
+				"id": id,
+				"name": str(loc.get("name", id)),
+				"at": Vector2(pin.x * sx, pin.y * sy),
+			})
+		return pins
+
+	func _place_pins() -> void:
+		var pins: Array = _pin_rows()
 		var i := 0
-		for loc in places:
+		for pin in pins:
 			if i >= get_child_count():
 				break
-			var id := str((loc as Dictionary).get("id", ""))
-			var pin: Vector2 = Game.art.MAP_PINS.get(id, Vector2(200 + i * 40, 360))
+			var at: Vector2 = (pin as Dictionary).get("at", Vector2.ZERO)
 			var btn: Button = get_child(i)
-			btn.position = Vector2(pin.x * sx - 60.0, pin.y * sy - 28.0)
+			btn.position = Vector2(at.x - 14.0, at.y - 14.0)
+			btn.size = Vector2(28, 28)
 			i += 1
+		var bounds := Rect2(4.0, 4.0, maxf(size.x - 8.0, 8.0), maxf(size.y - 8.0, 8.0))
+		label_rows = MapLabels.layout(pins, bounds, [], 78.0, 156.0, 22.0, 11, 12.0)
 
 	func _draw() -> void:
 		var tex: Texture2D = Game.art.tex("map/map_campaign_base_00.png")
 		if tex != null:
 			draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
+		_place_pins()
 		var places: Array = Game.data.parsed["campaign"]["locations"]
-		var sx := size.x / 1280.0
-		var sy := size.y / 720.0
-		if sx <= 0.0:
-			sx = 1.0
-		if sy <= 0.0:
-			sy = 1.0
 		for i in places.size():
 			var loc: Dictionary = places[i]
 			var id := str(loc.get("id", ""))
-			var pin: Vector2 = Game.art.MAP_PINS.get(id, Vector2(200 + i * 40, 360))
-			var at := Vector2(pin.x * sx, pin.y * sy)
+			var at := Vector2.ZERO
+			var plate := Rect2()
+			if i < label_rows.size():
+				at = label_rows[i].get("at", Vector2.ZERO)
+				plate = label_rows[i].get("plate", Rect2())
 			var selected: bool = Game.selected_location == id
 			var on_board: bool = screen._on_board(id)
 			var fill: Color = ART["blue"] if on_board else ART["muted"]
@@ -260,6 +281,6 @@ class _MapPins extends Control:
 				fill = ART["red"]
 			draw_circle(at, 9.0, fill)
 			draw_circle(at, 9.0, Color(0.98, 0.96, 0.90), false, 2.0)
-			var plate := Rect2(at.x - 62.0, at.y - 34.0, 124.0, 22.0)
-			draw_rect(plate, Color(ART["panel"].r, ART["panel"].g, ART["panel"].b, 0.92))
-			draw_string(ThemeDB.fallback_font, Vector2(plate.position.x + 4.0, plate.position.y + 16.0), str(loc.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 116, 11, ART["ink"])
+			draw_rect(plate, Color(ART["panel"].r, ART["panel"].g, ART["panel"].b, 0.94))
+			draw_rect(plate, Color(0.55, 0.42, 0.22, 0.85), false, 1.0)
+			draw_string(ThemeDB.fallback_font, Vector2(plate.position.x + 5.0, plate.position.y + 16.0), str(loc.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, plate.size.x - 8.0, 11, ART["ink"])

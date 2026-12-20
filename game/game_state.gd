@@ -10,6 +10,7 @@ const ArtLib = preload("res://viewer/art_lib.gd")
 const SaveStore = preload("res://game/save_store.gd")
 const HashUtil = preload("res://scripts/hash_util.gd")
 const Civil = preload("res://scripts/civil_time.gd")
+const InputBoot = preload("res://game/input_boot.gd")
 
 signal screen_changed(name: String)
 signal save_notice(text: String)
@@ -37,6 +38,7 @@ var _clock_acc := 0.0
 
 
 func _ready() -> void:
+	InputBoot.ensure()
 	if _harness_script():
 		return
 	flags = LaunchFlags.player_flags()
