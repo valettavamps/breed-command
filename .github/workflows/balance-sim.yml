@@ -131,7 +131,7 @@ jobs:
         run: |
           set -euo pipefail
           log="$(mktemp)"
-          "${GODOT_BIN}" --headless --path . --audio-driver Dummy --quit-after 1 --script res://tools/ac10_audio_test.gd >"${log}" 2>&1
+          "${GODOT_BIN}" --headless --path . --audio-driver Dummy --script res://tools/ac10_audio_test.gd >"${log}" 2>&1
           cat "${log}"
           if grep -E "SCRIPT ERROR|ERROR:|ObjectDB instances were leaked|resources still in use" "${log}"; then
             echo "audio test logged errors or leaks"
