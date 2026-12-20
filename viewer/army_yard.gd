@@ -161,7 +161,7 @@ func _skirmish(font: Font, w: float) -> void:
 	elif winner == "B":
 		line = "The enemy holds the field"
 	_text(font, 28, 220, line, 28, ART["ink"], w)
-	_text(font, 28, 260, "Reason %s    ticks %s" % [str(result.get("reason", "")), str(result.get("ticks", ""))], 18, ART["muted"], w)
+	_text(font, 28, 260, "The skirmish is over. Officer record unchanged.", 18, ART["muted"], w)
 	var note := "Officer record unchanged"
 	if not bool(result.get("unchanged", false)):
 		note = "Record changed"

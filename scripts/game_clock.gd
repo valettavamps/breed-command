@@ -81,9 +81,12 @@ func to_record() -> Dictionary:
 	}
 
 
-func load_record(rec: Dictionary) -> bool:
+func load_record(rec: Dictionary, report := true) -> bool:
 	if not rec.has("v") or int(rec["v"]) != Records.SAVE_VERSION:
-		push_error("clock record v is missing or not %s" % str(Records.SAVE_VERSION))
+		if report:
+			push_error("clock record v is missing or not %s" % str(Records.SAVE_VERSION))
+		else:
+			print("CLK_EXPECTED clock record v is missing or not %s" % str(Records.SAVE_VERSION))
 		return false
 	net_state = str(rec.get("net_state", "offline"))
 	offset_sec = int(rec.get("offset_sec", 0))

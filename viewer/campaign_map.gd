@@ -66,11 +66,6 @@ func _after_dash() -> PackedStringArray:
 
 
 func _load_or_build(data) -> Dictionary:
-	var path := ProjectSettings.globalize_path("res://sim_out/c_ref.json")
-	if FileAccess.file_exists(path):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if parsed is Dictionary:
-			return parsed
 	var clock := GameClock.new()
 	var unix := Civil.unix_from_iso("2026-11-23T00:00:00Z")
 	clock.set_synced(unix, unix)
@@ -99,9 +94,11 @@ func _draw() -> void:
 	art.draw_texture_rect(self, "map/map_campaign_base_00.png", Rect2(0, 0, w, h))
 	art.draw_paper(self, Rect2(16, 12, 520, 78))
 	draw_string(font, Vector2(28, 42), "General Hawthorne's assignments", HORIZONTAL_ALIGNMENT_LEFT, 500, 24, ART["ink"])
-	var sub := "LOC-QA-SCOPE-0001    day %s    starter lieutenants" % str(int(board.get("day_index", 0)))
+	var sub := "Day %s    today's assignments" % str(int(board.get("day_index", 0)))
 	draw_string(font, Vector2(28, 72), sub, HORIZONTAL_ALIGNMENT_LEFT, 500, 16, ART["muted"])
-	art.draw_named(self, "hawthorne", Rect2(16, 96, 96, 120))
+	draw_rect(Rect2(12, 92, 108, 132), Color(0.93, 0.89, 0.78))
+	draw_rect(Rect2(12, 92, 108, 132), Color(0.72, 0.56, 0.22), false, 3.0)
+	art.draw_named(self, "hawthorne", Rect2(18, 98, 96, 120))
 	art.draw_icon(self, art.icon_rel("menu", "campaign_map"), Vector2(130, 118), 32)
 	_draw_pins(font)
 	_draw_board(font, w * 0.68, 16, w * 0.30, h - 32)
@@ -118,18 +115,18 @@ func _draw_pins(font: Font) -> void:
 		var flag: String = art.flag_rel(controller_of(loc))
 		var fsz: Vector2 = art.size_of(flag)
 		# Flag pivot is the bottom of the pole.
-		art.draw_texture_rect(self, flag, Rect2(pin.x + 8, pin.y - fsz.y * 0.38, fsz.x * 0.38, fsz.y * 0.38))
+		art.draw_texture_rect(self, flag, Rect2(pin.x + 18, pin.y - fsz.y * 0.42, fsz.x * 0.32, fsz.y * 0.32))
 		var on_board := _on_board(id)
 		var ink: Color = ART["ink"]
-		art.draw_paper(self, Rect2(pin.x - 58, pin.y + 26, 124, 34))
-		draw_string(font, Vector2(pin.x - 54, pin.y + 40), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, 116, 12, ink)
+		art.draw_paper(self, Rect2(pin.x - 78, pin.y + 28, 168, 40))
+		draw_string(font, Vector2(pin.x - 74, pin.y + 44), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, 160, 12, ink)
 		var note := _terrain_name(str(loc["terrain"]))
 		if bool(loc["fort"]):
 			note += " fort"
 		if on_board:
 			note += " · today"
-		draw_string(font, Vector2(pin.x - 54, pin.y + 54), note, HORIZONTAL_ALIGNMENT_LEFT, 116, 11, ART["muted"])
-		art.draw_icon(self, art.icon_rel("terrain", str(loc["terrain"])), Vector2(pin.x - 66, pin.y + 4), 20)
+		draw_string(font, Vector2(pin.x - 74, pin.y + 60), note, HORIZONTAL_ALIGNMENT_LEFT, 160, 11, ART["muted"])
+		art.draw_icon(self, art.icon_rel("terrain", str(loc["terrain"])), Vector2(pin.x - 86, pin.y + 4), 20)
 
 
 func _draw_board(font: Font, x: float, y: float, w: float, h: float) -> void:
@@ -145,15 +142,13 @@ func _draw_board(font: Font, x: float, y: float, w: float, h: float) -> void:
 		art.draw_icon(self, art.rank_icon_rel(rank_id), Vector2(x + 36, cy + 22), 24)
 		var title := "%s  %s" % [str(opt.get("location_name", "")), str(opt.get("type", "")).capitalize()]
 		draw_string(font, Vector2(x + 52, cy + 26), title, HORIZONTAL_ALIGNMENT_LEFT, w - 70, 15, ART["ink"])
-		var sub := "%s  %s points  wisdom x%s" % [_rank_name(rank_id), str(opt.get("point_budget", "")), _hundredth(float(opt.get("wisdom_win_mult", 0)))]
+		var sub := "%s  %d points  wisdom x%s" % [_rank_name(rank_id), int(opt.get("point_budget", 0)), _hundredth(float(opt.get("wisdom_win_mult", 0)))]
 		if str(opt.get("type", "")) == "scenario" and scenarios.has(str(opt.get("scenario_id", ""))):
 			var atk := int(scenarios[str(opt["scenario_id"])]["attacker"]["point_budget"])
 			sub = "%s  attacker %s" % [sub, str(atk)]
 		draw_string(font, Vector2(x + 24, cy + 52), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 40, 13, ART["muted"])
 		var brief := str(opt.get("brief", ""))
-		if brief.length() > 62:
-			brief = brief.substr(0, 59) + "..."
-		draw_string(font, Vector2(x + 24, cy + 74), brief, HORIZONTAL_ALIGNMENT_LEFT, w - 40, 12, ART["ink"])
+		draw_multiline_string(font, Vector2(x + 24, cy + 68), brief, HORIZONTAL_ALIGNMENT_LEFT, w - 40, 12, 2, ART["ink"])
 		art.draw_icon(self, art.icon_rel("terrain", str(opt.get("terrain", "open_field"))), Vector2(x + w - 36, cy + 24), 24)
 
 

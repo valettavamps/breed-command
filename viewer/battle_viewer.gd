@@ -272,23 +272,25 @@ func _sync_units() -> void:
 
 
 func _sync_side(side: String, row: Array, gap: float, w: float, h: float, tick: Dictionary, reds: bool) -> void:
-	var types: Array = _unit_types(row)
-	var n: int = types.size()
+	var n: int = row.size()
 	if n == 0:
 		return
+	var cols := 2
+	var rows := int(ceil(float(n) / float(cols)))
 	var top := 150.0
 	var bottom := h - 130.0
 	var avail := bottom - top
-	var slot_h := avail / float(n)
+	var slot_h := avail / float(max(rows, 1))
 	var state: Dictionary = tick.get("state", {}).get(side, {})
 	var routed := _side_routed(side, tick)
-	var x_now := (w - gap) * 0.5
+	var x_base := (w - gap) * 0.5
 	if reds:
-		x_now = (w + gap) * 0.5
+		x_base = (w + gap) * 0.5
 	for i in n:
-		var unit := str(types[i])
+		var slot: Dictionary = row[i]
+		var unit := str(slot.get("unit", ""))
 		var frac: float = _frac(side, unit, state)
-		var key := "%s-%s" % [side, unit]
+		var key := "%s-%d" % [side, i]
 		var sprite: Sprite2D = unit_sprites.get(key, null)
 		if sprite == null:
 			sprite = Sprite2D.new()
@@ -309,10 +311,15 @@ func _sync_side(side: String, row: Array, gap: float, w: float, h: float, tick: 
 		var canvas: Vector2 = art.size_of(rel)
 		var fit := 1.0
 		if canvas.y > 0.0:
-			fit = minf((slot_h * 0.88) / canvas.y, 0.78)
+			fit = minf((slot_h * 0.82) / canvas.y, 0.52)
 		sprite.scale = Vector2(fit, fit)
 		sprite.flip_h = reds
-		sprite.position = Vector2(x_now, top + float(i) * slot_h + slot_h)
+		var col := i % cols
+		var row_i := int(i / cols)
+		var x_off := -36.0 + float(col) * 72.0
+		if reds:
+			x_off = 36.0 - float(col) * 72.0
+		sprite.position = Vector2(x_base + x_off, top + float(row_i) * slot_h + slot_h)
 		sprite.z_index = int(sprite.position.y)
 		sprite.visible = true
 		sprite.modulate = Color(1, 1, 1, 0.45 + 0.55 * frac)

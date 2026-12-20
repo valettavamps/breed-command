@@ -30,11 +30,11 @@ func _draw_battle(art, font: Font, w: float, h: float) -> void:
 	var cur: Dictionary = ticks[viewer.tick_i]
 	var dist := float(cur.get("distance", 0))
 	art.draw_paper(self, Rect2(16, 12, w - 32, 78))
-	var title := "tick %s / %s    distance %s" % [str(cur.get("t", viewer.tick_i + 1)), str(ticks.size()), viewer._num(dist)]
-	if viewer.terrain_id != "":
-		title += "    %s" % viewer.terrain_id.replace("_", " ")
+	var title := viewer.terrain_id.replace("_", " ").capitalize()
 	if viewer.fort:
 		title += "    fort"
+	if _qa_hud():
+		title = "tick %s / %s    distance %s    %s" % [str(cur.get("t", viewer.tick_i + 1)), str(ticks.size()), viewer._num(dist), title]
 	draw_string(font, Vector2(28, 42), title, HORIZONTAL_ALIGNMENT_LEFT, w - 56, 22, ART["ink"])
 	var left_name := "Blues"
 	var right_name := "Reds"
@@ -47,9 +47,10 @@ func _draw_battle(art, font: Font, w: float, h: float) -> void:
 	var right_w := font.get_string_size(right_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	draw_string(font, Vector2(w - 28 - right_w, 72), right_name, HORIZONTAL_ALIGNMENT_LEFT, right_w + 4, 20, ART["red"])
 	_draw_slot_labels(art, font, w, h, cur)
-	art.draw_named(self, "messenger", Rect2(w - 148, 96, 120, 150))
-	art.draw_icon(self, art.icon_rel("messenger", "rally"), Vector2(w - 168, 128), 36)
-	art.draw_icon(self, art.icon_rel("messenger", "commit_reserves"), Vector2(w - 168, 172), 36)
+	if not (viewer.replay or viewer.shot == "replay"):
+		_draw_framed_named(art, "messenger", Rect2(w - 156, 96, 128, 158))
+		art.draw_icon(self, art.icon_rel("messenger", "rally"), Vector2(w - 176, 128), 36)
+		art.draw_icon(self, art.icon_rel("messenger", "commit_reserves"), Vector2(w - 176, 172), 36)
 	if viewer.replay or viewer.shot == "replay":
 		_draw_replay(art, font, w, h)
 
@@ -57,29 +58,31 @@ func _draw_battle(art, font: Font, w: float, h: float) -> void:
 func _draw_slot_labels(art, font: Font, w: float, h: float, tick: Dictionary) -> void:
 	for side in ["A", "B"]:
 		var row: Array = viewer.slots.get(side, [])
-		var types: Array = viewer._unit_types(row)
-		var n: int = types.size()
+		var n: int = row.size()
 		if n == 0:
 			continue
+		var cols := 2
+		var rows := int(ceil(float(n) / float(cols)))
 		var top := 150.0
 		var bottom := h - 130.0
-		var slot_h := (bottom - top) / float(n)
+		var slot_h := (bottom - top) / float(max(rows, 1))
 		var state: Dictionary = tick.get("state", {}).get(side, {})
 		var reds: bool = viewer._is_reds(side)
 		for i in n:
-			var unit := str(types[i])
+			var unit := str((row[i] as Dictionary).get("unit", ""))
 			var frac: float = viewer._frac(side, unit, state)
-			var y := top + float(i) * slot_h + slot_h - 8.0
+			var row_i := int(i / cols)
+			var y := top + float(row_i) * slot_h + slot_h - 8.0
 			var rel: String = art.icon_rel("unit", unit)
-			var x := 36.0
+			var x := 28.0 + float(i % cols) * 36.0
 			if reds:
-				x = w - 36.0
-			art.draw_icon(self, rel, Vector2(x, y - 18.0), 28)
+				x = w - 28.0 - float(i % cols) * 36.0
+			art.draw_icon(self, rel, Vector2(x, y - 18.0), 22)
 			var label := "%s" % str(int(round(frac * 100.0)))
-			var lx := 54.0
+			var lx := x + 12.0
 			if reds:
-				lx = w - 78.0
-			draw_string(font, Vector2(lx, y), label, HORIZONTAL_ALIGNMENT_LEFT, 40, 14, ART["ink"])
+				lx = x - 36.0
+			draw_string(font, Vector2(lx, y), label, HORIZONTAL_ALIGNMENT_LEFT, 40, 12, ART["ink"])
 
 
 func _draw_replay(art, font: Font, w: float, h: float) -> void:
@@ -113,7 +116,20 @@ func _draw_end(art, font: Font, w: float, h: float) -> void:
 	var size := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 72)
 	draw_string(font, Vector2((w - size.x) * 0.5, h * 0.46), line, HORIZONTAL_ALIGNMENT_LEFT, size.x + 8, 72, ink)
 	var result: Dictionary = viewer.log.get("result", {})
-	var sub := "log winner %s · %s · %s ticks" % [code, str(result.get("reason", "")), str(int(result.get("ticks", 0)))]
+	var sub := "The field is decided."
+	if _qa_hud():
+		sub = "log winner %s · %s · %s ticks" % [code, str(result.get("reason", "")), str(int(result.get("ticks", 0)))]
 	var sub_w := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 	draw_string(font, Vector2((w - sub_w) * 0.5, h * 0.58), sub, HORIZONTAL_ALIGNMENT_LEFT, sub_w + 8, 24, ART["ink"])
 	print("AC9_END ", line, " LOG ", code)
+
+
+func _qa_hud() -> bool:
+	var LaunchFlags = load("res://scripts/launch_flags.gd")
+	return LaunchFlags.qa_enabled()
+
+
+func _draw_framed_named(art, who: String, rect: Rect2) -> void:
+	draw_rect(rect.grow(6), Color(0.93, 0.89, 0.78))
+	draw_rect(rect.grow(6), Color(0.72, 0.56, 0.22), false, 3.0)
+	art.draw_named(self, who, rect)

@@ -119,17 +119,22 @@ func _draw() -> void:
 func _menu(font: Font, w: float, h: float) -> void:
 	art.draw_texture_rect(self, "backdrops/backdrop_title_war_room_00.png", Rect2(0, 0, w, h))
 	draw_string(font, Vector2(72, 118), "Line of Command", HORIZONTAL_ALIGNMENT_LEFT, 520, 42, ART["ink"])
-	draw_string(font, Vector2(72, 162), "Barracks", HORIZONTAL_ALIGNMENT_LEFT, 400, 22, ART["muted"])
+	draw_string(font, Vector2(72, 162), "A house of officers", HORIZONTAL_ALIGNMENT_LEFT, 400, 22, ART["muted"])
 	var items := [
 		["barracks", "New barracks"],
 		["archive", "Continue"],
-		["settings", "Quit"],
+		["quit", "Quit"],
 	]
 	for i in items.size():
 		var y := 210.0 + float(i) * 78.0
 		art.draw_paper(self, Rect2(72, y, 360, 60))
-		art.draw_icon(self, art.icon_rel("menu", str(items[i][0])), Vector2(108, y + 30), 36)
+		if str(items[i][0]) == "quit":
+			_draw_quit_icon(Vector2(108, y + 30))
+		else:
+			art.draw_icon(self, art.icon_rel("menu", str(items[i][0])), Vector2(108, y + 30), 36)
 		_text(font, 136, y + 38, str(items[i][1]), 20, ART["ink"], 280)
+	draw_rect(Rect2(w - 312, h - 372, 264, 324), Color(0.93, 0.89, 0.78))
+	draw_rect(Rect2(w - 312, h - 372, 264, 324), Color(0.72, 0.56, 0.22), false, 4.0)
 	art.draw_named(self, "hawthorne", Rect2(w - 300, h - 360, 240, 300))
 
 
@@ -145,20 +150,21 @@ func _roster(font: Font, w: float, h: float, at_cap: bool) -> void:
 	_text(font, 28, 46, title, 22, ART["ink"], w)
 	art.draw_icon(self, art.icon_rel("menu", "barracks"), Vector2(w - 48, 38), 32)
 	var ids: Array = session.living_ids()
-	var shown := ids.size()
-	if shown > 6:
-		shown = 6
-	for i in shown:
-		_officer_card(font, str(ids[i]), 24, 76.0 + float(i) * 100.0, w * 0.58, false)
+	var row_h := 100.0
+	if ids.size() > 6:
+		row_h = 30.0
+	for i in ids.size():
+		if row_h < 40.0:
+			_text(font, 28, 92.0 + float(i) * row_h, "%d  %s" % [i + 1, session.display_name(session.living(str(ids[i])))], 14, ART["ink"], w * 0.55)
+		else:
+			_officer_card(font, str(ids[i]), 24, 76.0 + float(i) * row_h, w * 0.58, false)
 	art.draw_paper(self, Rect2(w * 0.62, 76, w * 0.35, h - 100))
 	_text(font, w * 0.64, 108, "Ghosts", 22, ART["ghost"], w * 0.3)
 	var ghosts: Array = session.ghost_ids()
 	if ghosts.is_empty():
 		_text(font, w * 0.64, 148, "None yet. Release keeps a pedigree ghost.", 16, ART["muted"], w * 0.32)
 	for i in ghosts.size():
-		if i > 3:
-			break
-		_officer_card(font, str(ghosts[i]), w * 0.64, 168.0 + float(i) * 100.0, w * 0.32, true)
+		_text(font, w * 0.64, 148.0 + float(i) * 22.0, "ghost  %s" % session.display_name(session.barracks["ghosts"][str(ghosts[i])]), 14, ART["ghost"], w * 0.32)
 
 
 func _breed(font: Font, w: float, h: float) -> void:
@@ -171,13 +177,16 @@ func _breed(font: Font, w: float, h: float) -> void:
 	_text(font, 28, 74, "%s  x  %s" % [session.display_name(session.living(left)), session.display_name(session.living(right))], 18, ART["blue"], w)
 	var ped: Dictionary = session.breeding.pedigree(session.barracks)
 	var ranks: Array = data.parsed["ranks"]["ranks"]
-	art.draw_portrait(self, session.living(left), ped, ranks, Rect2(28, 92, 96, 120))
-	art.draw_portrait(self, session.living(right), ped, ranks, Rect2(140, 92, 96, 120))
+	_text(font, 28, 92, "Parent A", 13, ART["blue"], 96)
+	_text(font, 140, 92, "Parent B", 13, ART["blue"], 96)
+	art.draw_portrait(self, session.living(left), ped, ranks, Rect2(28, 108, 96, 120))
+	art.draw_portrait(self, session.living(right), ped, ranks, Rect2(140, 108, 96, 120))
 	if child_id != "" and session.living(child_id).size() > 0:
-		art.draw_portrait(self, session.living(child_id), ped, ranks, Rect2(252, 92, 96, 120))
-		_text(font, 252, 228, session.display_name(session.living(child_id)), 14, ART["ink"], 120)
-	_rank_label(font, session.living(left), 28, 228)
-	_rank_label(font, session.living(right), 140, 228)
+		_text(font, 252, 92, "Child / Preview", 13, ART["blue"], 120)
+		art.draw_portrait(self, session.living(child_id), ped, ranks, Rect2(252, 108, 96, 120))
+		_text(font, 252, 248, session.display_name(session.living(child_id)), 14, ART["ink"], 120)
+	_rank_label(font, session.living(left), 28, 248)
+	_rank_label(font, session.living(right), 140, 248)
 	var view: Dictionary = session.preview_pair(left, right)
 	var marks: Array = data.parsed["breeding"]["preview"]["show_percentiles"]
 	var head := "attribute"
@@ -193,7 +202,7 @@ func _breed(font: Font, w: float, h: float) -> void:
 			line += "    %s" % session.show_whole(float(row[int(mark)]))
 		_text(font, 380, y, line, 16, ART["ink"], w * 0.5)
 		y += 26.0
-	y = 250.0
+	y = 280.0
 	_text(font, 28, y, "Carriers", 18, ART["ink"], w)
 	y += 28.0
 	var any_known := false
@@ -211,8 +220,8 @@ func _breed(font: Font, w: float, h: float) -> void:
 	if not any_known:
 		_text(font, 28, y, "No known carriers yet", 16, ART["muted"], w)
 	var odds: Dictionary = view.get("trait_odds", {})
-	_text(font, w * 0.55, 250, "Trait odds", 18, ART["ink"], w * 0.4)
-	var oy := 282.0
+	_text(font, w * 0.55, 280, "Trait odds", 18, ART["ink"], w * 0.4)
+	var oy := 312.0
 	var shown := 0
 	for allele in odds.keys():
 		if shown > 7:
@@ -225,8 +234,10 @@ func _breed(font: Font, w: float, h: float) -> void:
 		shown += 1
 	var skill_x := 28.0
 	for sid in data.skill_ids:
-		art.draw_icon(self, art.icon_rel("skill", str(sid)), Vector2(skill_x + 16, h - 40), 28)
-		skill_x += 40.0
+		art.draw_icon(self, art.icon_rel("skill", str(sid)), Vector2(skill_x + 16, h - 52), 24)
+		var lv := float(session.living(left).get("skills", {}).get(str(sid), 0))
+		_text(font, skill_x, h - 24, session.show_tenth(lv), 12, ART["muted"], 48)
+		skill_x += 56.0
 
 
 func _officer_card(font: Font, oid: String, x: float, y: float, w: float, ghost: bool) -> void:
@@ -268,6 +279,21 @@ func _rank_name(rank_id: String) -> String:
 		if str(row["id"]) == rank_id:
 			return str(row["name"])
 	return rank_id
+
+
+func _draw_quit_icon(center: Vector2) -> void:
+	var path := "res://assets/art/icons/icon_menu_quit_00.png"
+	var tex: Texture2D = art.tex("icons/icon_menu_quit_00.png")
+	if tex == null:
+		var disk := ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(disk):
+			var img := Image.new()
+			if img.load(disk) == OK:
+				tex = ImageTexture.create_from_image(img)
+	if tex != null:
+		draw_texture_rect(tex, Rect2(center.x - 18, center.y - 18, 36, 36), false)
+	else:
+		draw_rect(Rect2(center.x - 14, center.y - 14, 28, 28), ART["red"])
 
 
 func _text(font: Font, x: float, y: float, text: String, size: int, color: Color, width: float) -> void:

@@ -336,10 +336,11 @@
       "category": "named_portrait",
       "width": 256,
       "height": 320,
-      "mode": "RGB",
+      "mode": "RGBA",
       "anchor": "top-left (0,0)",
       "source": "generated + cutout, placed on Paper #F4EBD9",
-      "raw_source": "_raw/named_messenger.png"
+      "raw_source": "_raw/named_messenger.png",
+      "notes": "cream paper background removed locally; transparent cutout, RGBA"
     },
     {
       "path": "terrain/terrain_open_field_00.png",

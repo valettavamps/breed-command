@@ -1923,7 +1923,7 @@ func _run_clk() -> Dictionary:
 	var flags_ok := str(parsed["scope_id"]) == "LOC-QA-SCOPE-0001" and str(parsed["net_state"]) == "synced" and str(parsed["clock"]) != ""
 	cases.append({"name": "flag_parser", "pass": flags_ok})
 	var bare := GameClock.new()
-	var rejected := not bare.load_record({"net_state": "offline", "offset_sec": 0})
+	var rejected := not bare.load_record({"net_state": "offline", "offset_sec": 0}, false)
 	var stamped := GameClock.new()
 	stamped.set_offline(Civil.unix_from_iso("2026-11-22T08:00:00Z"))
 	var copy := GameClock.new()
