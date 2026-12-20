@@ -1,6 +1,10 @@
 extends Node2D
-## Rough AC-9 viewer. Reads the suite log and draws one block per army slot.
+## Battle viewer. Reads a suite or scenario log and draws production sprites.
 ## It does not call resolve_battle.
+
+const ArtLib = preload("res://viewer/art_lib.gd")
+const Palette = preload("res://viewer/placeholder_art.gd")
+const ART = Palette.ART
 
 var log: Dictionary = {}
 var slots := {"A": [], "B": []}
@@ -9,22 +13,41 @@ var phase := "battle"
 var tick_i := 0
 var shot := ""
 var out_dir := ""
+var out_file := ""
 var log_path := ""
 var acc := 0.0
 var shown_winner := ""
+var terrain_id := "open_field"
+var fort := false
+var scenario_id := ""
+var replay := false
+var art
+var backdrop: Sprite2D
+var props_root: Node2D
+var units_root: Node2D
+var hud: Node2D
+var unit_sprites: Dictionary = {}
 
 
 func _ready() -> void:
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_read_args()
+	art = ArtLib.new()
+	if not art.load_all():
+		get_tree().quit(1)
+		return
 	if not _load():
 		get_tree().quit(1)
 		return
+	_build_stage()
 	if shot != "":
 		_shots()
 	else:
 		phase = "battle"
 		tick_i = 0
+		_sync_stage()
 		queue_redraw()
+		hud.queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -40,10 +63,14 @@ func _process(delta: float) -> void:
 	var ticks: Array = log.get("ticks", [])
 	if tick_i + 1 < ticks.size():
 		tick_i += 1
+		_sync_stage()
 		queue_redraw()
+		hud.queue_redraw()
 		return
 	phase = "end"
+	_sync_stage()
 	queue_redraw()
+	hud.queue_redraw()
 	set_process(false)
 
 
@@ -54,6 +81,14 @@ func _read_args() -> void:
 	var i := 0
 	while i < args.size():
 		var a := str(args[i])
+		if a == "--fort":
+			fort = true
+			i += 1
+			continue
+		if a == "--replay":
+			replay = true
+			i += 1
+			continue
 		if i + 1 >= args.size():
 			i += 1
 			continue
@@ -64,6 +99,14 @@ func _read_args() -> void:
 			shot = val
 		elif a == "--out-dir":
 			out_dir = val
+		elif a == "--out":
+			out_file = val
+		elif a == "--terrain":
+			terrain_id = val
+		elif a == "--scenario":
+			scenario_id = val
+			if val == "hold_the_fort" or val == "last_stand":
+				fort = true
 		i += 2
 	if log_path == "":
 		log_path = ProjectSettings.globalize_path("res://sim_out/AC9.json")
@@ -88,11 +131,11 @@ func _load() -> bool:
 	if path.begins_with("res://") or path.begins_with("user://"):
 		path = ProjectSettings.globalize_path(path)
 	if not FileAccess.file_exists(path):
-		push_error("AC9 log missing: %s" % path)
+		push_error("battle log missing: %s" % path)
 		return false
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (parsed is Dictionary):
-		push_error("AC9 log is not an object")
+		push_error("battle log is not an object")
 		return false
 	var doc: Dictionary = parsed
 	if doc.has("checks") and doc["checks"] is Array and (doc["checks"] as Array).size() > 0:
@@ -101,34 +144,299 @@ func _load() -> bool:
 		log = detail.get("log", {})
 		slots = detail.get("slots", {"A": [], "B": []})
 		side_names = detail.get("side_names", {"A": "A", "B": "B"})
+		if detail.has("terrain"):
+			terrain_id = str(detail.get("terrain", terrain_id))
+		if detail.has("scenario"):
+			scenario_id = str(detail.get("scenario", scenario_id))
 	else:
 		log = doc.get("log", doc)
 		slots = doc.get("slots", {"A": [], "B": []})
 		side_names = doc.get("side_names", {"A": "A", "B": "B"})
+		if doc.has("terrain"):
+			terrain_id = str(doc.get("terrain", terrain_id))
+		if doc.has("scenario"):
+			scenario_id = str(doc.get("scenario", scenario_id))
+	if log.has("terrain"):
+		terrain_id = str(log.get("terrain", terrain_id))
+	if log.has("scenario") and str(log.get("scenario", "")) != "":
+		scenario_id = str(log.get("scenario", scenario_id))
+	if scenario_id == "hold_the_fort" or scenario_id == "last_stand":
+		fort = true
 	if not log.has("ticks"):
-		push_error("AC9 log has no ticks")
+		push_error("battle log has no ticks")
 		return false
-	print("AC9_VIEW slots A ", (slots["A"] as Array).size(), " B ", (slots["B"] as Array).size(), " ticks ", (log["ticks"] as Array).size())
+	print("AC9_VIEW slots A ", (slots["A"] as Array).size(), " B ", (slots["B"] as Array).size(), " ticks ", (log["ticks"] as Array).size(), " terrain ", terrain_id, " fort ", fort)
 	return true
+
+
+func _build_stage() -> void:
+	backdrop = Sprite2D.new()
+	backdrop.centered = false
+	backdrop.z_index = -20
+	add_child(backdrop)
+	props_root = Node2D.new()
+	props_root.z_index = -10
+	add_child(props_root)
+	units_root = Node2D.new()
+	units_root.y_sort_enabled = true
+	add_child(units_root)
+	hud = Node2D.new()
+	hud.z_index = 20
+	hud.set_script(load("res://viewer/battle_hud.gd"))
+	add_child(hud)
+	hud.viewer = self
+	_place_backdrop()
+	_place_props()
+
+
+func _place_backdrop() -> void:
+	var rel: String = art.terrain_rel(terrain_id)
+	if art.tex(rel) == null:
+		rel = art.terrain_rel("open_field")
+	backdrop.texture = art.tex(rel)
+	var rect := get_viewport().get_visible_rect()
+	var sz: Vector2 = art.size_of(rel)
+	if sz.x > 0.0 and sz.y > 0.0:
+		backdrop.scale = Vector2(rect.size.x / sz.x, rect.size.y / sz.y)
+
+
+func _place_props() -> void:
+	for child in props_root.get_children():
+		child.queue_free()
+	var rect := get_viewport().get_visible_rect()
+	var w := rect.size.x
+	var h := rect.size.y
+	if fort:
+		var wall := "props/fort_wall_stone_00.png"
+		if scenario_id == "last_stand":
+			wall = "props/fort_earthwork_broken_00.png"
+		_add_prop(wall, Vector2(w * 0.16, h * 0.78), 0.72)
+		_add_prop(wall, Vector2(w * 0.28, h * 0.70), 0.55)
+	if terrain_id == "forest":
+		_add_prop("props/prop_tree_00.png", Vector2(w * 0.12, h * 0.62), 0.85)
+		_add_prop("props/prop_tree_00.png", Vector2(w * 0.22, h * 0.70), 1.0)
+		_add_prop("props/prop_tree_00.png", Vector2(w * 0.88, h * 0.58), 0.8)
+	elif terrain_id == "hill":
+		_add_prop("props/prop_rocks_00.png", Vector2(w * 0.18, h * 0.72), 0.9)
+		_add_prop("props/prop_rocks_00.png", Vector2(w * 0.84, h * 0.68), 0.75)
+	elif terrain_id == "river_crossing":
+		_add_prop("props/prop_bridge_00.png", Vector2(w * 0.50, h * 0.74), 1.05)
+		_add_prop("props/prop_rocks_00.png", Vector2(w * 0.38, h * 0.78), 0.7)
+	else:
+		_add_prop("props/prop_fence_00.png", Vector2(w * 0.16, h * 0.70), 0.85)
+		_add_prop("props/prop_ground_patch_00.png", Vector2(w * 0.50, h * 0.82), 1.0)
+	if phase == "end":
+		_add_prop("props/prop_standard_fallen_00.png", Vector2(w * 0.50, h * 0.86), 0.8)
+
+
+func _add_prop(rel: String, ground: Vector2, scale: float) -> void:
+	var sprite := Sprite2D.new()
+	art.apply_bottom_center(sprite, rel)
+	sprite.position = ground
+	sprite.scale = Vector2(scale, scale)
+	props_root.add_child(sprite)
+
+
+func _sync_stage() -> void:
+	_place_props()
+	_sync_units()
+
+
+func _sync_units() -> void:
+	var ticks: Array = log.get("ticks", [])
+	if ticks.is_empty() or phase == "end":
+		for key in unit_sprites.keys():
+			(unit_sprites[key] as Sprite2D).visible = false
+		return
+	var cur: Dictionary = ticks[tick_i]
+	var rect := get_viewport().get_visible_rect()
+	var w := rect.size.x
+	var h := rect.size.y
+	var dist := float(cur.get("distance", 0))
+	var far := dist
+	for tick in ticks:
+		far = maxf(far, float(tick.get("distance", 0)))
+	var margin := 220.0
+	var full_gap := w - 2.0 * margin
+	if full_gap < 0.0:
+		full_gap = 0.0
+	var min_gap := 260.0
+	if min_gap > full_gap:
+		min_gap = full_gap
+	var gap := min_gap
+	if far > 0.0:
+		gap = min_gap + (dist / far) * (full_gap - min_gap)
+	_sync_side("A", slots.get("A", []) as Array, gap, w, h, cur, _is_reds("A"))
+	_sync_side("B", slots.get("B", []) as Array, gap, w, h, cur, _is_reds("B"))
+	_hide_unused()
+
+
+func _sync_side(side: String, row: Array, gap: float, w: float, h: float, tick: Dictionary, reds: bool) -> void:
+	var types: Array = _unit_types(row)
+	var n: int = types.size()
+	if n == 0:
+		return
+	var top := 150.0
+	var bottom := h - 130.0
+	var avail := bottom - top
+	var slot_h := avail / float(n)
+	var state: Dictionary = tick.get("state", {}).get(side, {})
+	var routed := _side_routed(side, tick)
+	var x_now := (w - gap) * 0.5
+	if reds:
+		x_now = (w + gap) * 0.5
+	for i in n:
+		var unit := str(types[i])
+		var frac: float = _frac(side, unit, state)
+		var key := "%s-%s" % [side, unit]
+		var sprite: Sprite2D = unit_sprites.get(key, null)
+		if sprite == null:
+			sprite = Sprite2D.new()
+			sprite.material = art.make_tint_material(reds)
+			units_root.add_child(sprite)
+			unit_sprites[key] = sprite
+		sprite.set_meta("used", true)
+		if frac <= 0.0:
+			sprite.visible = false
+			continue
+		var anim := _anim_state(unit, side, tick, routed)
+		var frames: int = art.unit_frame_count(unit, anim)
+		if frames <= 0:
+			frames = 1
+		var frame := 1 + (tick_i % frames)
+		var rel: String = art.unit_frame_path(unit, anim, frame)
+		art.apply_bottom_center(sprite, rel)
+		var canvas: Vector2 = art.size_of(rel)
+		var fit := 1.0
+		if canvas.y > 0.0:
+			fit = minf((slot_h * 0.88) / canvas.y, 0.78)
+		sprite.scale = Vector2(fit, fit)
+		sprite.flip_h = reds
+		sprite.position = Vector2(x_now, top + float(i) * slot_h + slot_h)
+		sprite.z_index = int(sprite.position.y)
+		sprite.visible = true
+		sprite.modulate = Color(1, 1, 1, 0.45 + 0.55 * frac)
+
+
+func _unit_types(row: Array) -> Array:
+	var seen := {}
+	var out: Array = []
+	for slot in row:
+		var unit := str((slot as Dictionary).get("unit", ""))
+		if unit == "" or seen.has(unit):
+			continue
+		seen[unit] = true
+		out.append(unit)
+	return out
+
+
+func _hide_unused() -> void:
+	for key in unit_sprites.keys():
+		var sprite: Sprite2D = unit_sprites[key]
+		if not bool(sprite.get_meta("used", false)):
+			sprite.visible = false
+		sprite.set_meta("used", false)
+
+
+func _is_reds(side: String) -> bool:
+	var name := str(side_names.get(side, side)).to_lower()
+	if name.find("red") >= 0:
+		return true
+	if name.find("blue") >= 0:
+		return false
+	return side == "B"
+
+
+func _anim_state(unit: String, side: String, tick: Dictionary, routed: bool) -> String:
+	if routed:
+		return "rout"
+	var events: Array = tick.get("events", [])
+	var saw_charge := false
+	var saw_fire := false
+	var saw_advance := false
+	for ev in events:
+		if not (ev is Dictionary):
+			continue
+		var kind := str(ev.get("type", ev.get("event", "")))
+		var ev_side := str(ev.get("side", ""))
+		if ev_side != "" and ev_side != side:
+			continue
+		if kind == "charge" or kind == "melee":
+			saw_charge = true
+		elif kind == "volley" or kind == "cannon" or kind == "canister":
+			saw_fire = true
+		elif kind == "advance":
+			saw_advance = true
+	var art_id: String = art.unit_art_id(unit)
+	if saw_charge:
+		if art_id == "cavalry":
+			return "charge"
+		return "fire"
+	if saw_fire:
+		if art_id == "cavalry":
+			return "charge"
+		return "fire"
+	if saw_advance:
+		return "advance"
+	return "idle"
+
+
+func _side_routed(side: String, tick: Dictionary) -> bool:
+	for ev in tick.get("events", []):
+		if ev is Dictionary and str(ev.get("type", "")) == "rout" and str(ev.get("side", side)) == side:
+			return true
+	var state: Dictionary = tick.get("state", {}).get(side, {})
+	if bool(state.get("routed", false)):
+		return true
+	return false
 
 
 func _shots() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var ticks: Array = log["ticks"]
-	if shot == "mid" or shot == "both":
+	if shot == "replay":
+		replay = true
 		phase = "battle"
 		tick_i = ticks.size() >> 1
+		_sync_stage()
 		queue_redraw()
+		hud.queue_redraw()
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		_save(out_dir.path_join("ac9-mid.png"))
+		_save(_shot_path("replay.png"))
+		get_tree().quit(0)
+		return
+	if shot == "mid" or shot == "both" or shot == "battle":
+		phase = "battle"
+		tick_i = ticks.size() >> 1
+		_sync_stage()
+		queue_redraw()
+		hud.queue_redraw()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var mid_name := "ac9-mid.png"
+		if shot == "battle":
+			mid_name = "battle_viewer.png"
+		_save(_shot_path(mid_name))
 	if shot == "end" or shot == "both":
 		phase = "end"
+		_sync_stage()
 		queue_redraw()
+		hud.queue_redraw()
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		_save(out_dir.path_join("ac9-end.png"))
+		_save(_shot_path("ac9-end.png"))
 	get_tree().quit(0)
+
+
+func _shot_path(file_name: String) -> String:
+	if out_file != "":
+		var path := out_file
+		if not path.begins_with("/"):
+			path = ProjectSettings.globalize_path("res://%s" % path)
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		return path
+	return out_dir.path_join(file_name)
 
 
 func _save(path: String) -> void:
@@ -154,77 +462,7 @@ func _winner_line() -> String:
 
 
 func _draw() -> void:
-	var rect := get_viewport().get_visible_rect()
-	var w := rect.size.x
-	var h := rect.size.y
-	draw_rect(Rect2(0, 0, w, h), Color(0.93, 0.89, 0.78))
-	if phase == "end":
-		_draw_end(w, h)
-		return
-	_draw_battle(w, h)
-
-
-func _draw_battle(w: float, h: float) -> void:
-	var font := ThemeDB.fallback_font
-	var ticks: Array = log.get("ticks", [])
-	if ticks.is_empty():
-		return
-	var cur: Dictionary = ticks[tick_i]
-	var dist := float(cur.get("distance", 0))
-	var far := dist
-	for tick in ticks:
-		far = maxf(far, float(tick.get("distance", 0)))
-	# Distance 0 is contact. The gap between the lines is that distance,
-	# scaled so the widest distance in the log sits out by the margins.
-	var bw := 78.0
-	var margin := 120.0
-	var full_gap := w - 2.0 * (margin + bw)
-	if full_gap < 0.0:
-		full_gap = 0.0
-	var gap := 0.0
-	if far > 0.0:
-		gap = dist / far * full_gap
-	var x_blue := (w - gap) * 0.5 - bw
-	var x_red := (w + gap) * 0.5
-	var x_blue_far := (w - full_gap) * 0.5 - bw
-	var x_red_far := (w + full_gap) * 0.5
-	var title := "tick %s / %s    distance %s" % [str(cur.get("t", tick_i + 1)), str(ticks.size()), _num(dist)]
-	draw_string(font, Vector2(24, 36), title, HORIZONTAL_ALIGNMENT_LEFT, w - 48, 22, Color(0.1, 0.1, 0.1))
-	draw_string(font, Vector2(24, 64), str(side_names.get("A", "A")), HORIZONTAL_ALIGNMENT_LEFT, 240, 20, Color(0.12, 0.28, 0.72))
-	var red := str(side_names.get("B", "B"))
-	var red_w := font.get_string_size(red, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-	draw_string(font, Vector2(w - 24 - red_w, 64), red, HORIZONTAL_ALIGNMENT_LEFT, red_w + 4, 20, Color(0.7, 0.14, 0.12))
-	_draw_side("A", slots.get("A", []) as Array, x_blue, x_blue_far, w, h, Color(0.16, 0.38, 0.82), cur)
-	_draw_side("B", slots.get("B", []) as Array, x_red, x_red_far, w, h, Color(0.78, 0.2, 0.16), cur)
-
-
-func _draw_side(side: String, row: Array, x_now: float, x_then: float, w: float, h: float, color: Color, tick: Dictionary) -> void:
-	var font := ThemeDB.fallback_font
-	var n: int = row.size()
-	if n == 0:
-		return
-	var top := 84.0
-	var avail := h - top - 16.0
-	var slot_h := avail / float(n)
-	var bw := 78.0
-	var state: Dictionary = tick.get("state", {}).get(side, {})
-	for i in n:
-		var slot: Dictionary = row[i]
-		var unit := str(slot.get("unit", ""))
-		var frac: float = _frac(side, unit, state)
-		var y := top + float(i) * slot_h
-		var ghost := Rect2(x_then, y + 4, bw, maxf(slot_h - 8.0, 8.0))
-		draw_rect(ghost, Color(color.r, color.g, color.b, 0.18), false, 2.0)
-		if frac <= 0.0:
-			continue
-		var bh: float = maxf((slot_h - 8.0) * frac, 6.0)
-		var block := Rect2(x_now, y + 4 + (slot_h - 8.0 - bh), bw, bh)
-		draw_rect(block, color, true)
-		var label := "%s %s" % [unit.substr(0, 3), str(int(round(frac * 100.0)))]
-		var label_x := block.position.x - 52.0
-		if side == "B":
-			label_x = block.position.x + bw + 6.0
-		draw_string(font, Vector2(label_x, block.position.y + 14.0), label, HORIZONTAL_ALIGNMENT_LEFT, 48, 14, Color(0.05, 0.05, 0.05))
+	pass
 
 
 func _frac(side: String, unit: String, state: Dictionary) -> float:
@@ -238,30 +476,6 @@ func _frac(side: String, unit: String, state: Dictionary) -> float:
 	var reserve: Dictionary = state.get("reserve", {})
 	var now := float(troops.get(unit, 0)) + float(reserve.get(unit, 0))
 	return clampf(now / initial, 0.0, 1.0)
-
-
-func _draw_end(w: float, h: float) -> void:
-	var font := ThemeDB.fallback_font
-	var code := _log_winner()
-	shown_winner = code
-	var line := _winner_line()
-	var ink := Color(0.12, 0.28, 0.72)
-	if code == "B":
-		ink = Color(0.7, 0.14, 0.12)
-	elif code == "draw":
-		ink = Color(0.15, 0.15, 0.15)
-	draw_rect(Rect2(0, 0, w, h), Color(0.96, 0.94, 0.88))
-	draw_rect(Rect2(48, 48, w - 96, h - 96), ink, false, 8.0)
-	var size := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 72)
-	draw_string(font, Vector2((w - size.x) * 0.5, h * 0.46), line, HORIZONTAL_ALIGNMENT_LEFT, size.x + 8, 72, ink)
-	var result: Dictionary = log.get("result", {})
-	var sub := "log winner %s · %s · %s ticks" % [code, str(result.get("reason", "")), str(int(result.get("ticks", 0)))]
-	var sub_w := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-	draw_string(font, Vector2((w - sub_w) * 0.5, h * 0.58), sub, HORIZONTAL_ALIGNMENT_LEFT, sub_w + 8, 24, Color(0.15, 0.15, 0.15))
-	var note: String = "on-screen winner matches the event log" if code == "A" or code == "B" or code == "draw" else "log has no winner"
-	var note_w := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	draw_string(font, Vector2((w - note_w) * 0.5, h * 0.66), note, HORIZONTAL_ALIGNMENT_LEFT, note_w + 8, 18, Color(0.25, 0.25, 0.25))
-	print("AC9_END ", line, " LOG ", code)
 
 
 func _num(x: float) -> String:

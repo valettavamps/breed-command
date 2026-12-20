@@ -3,3 +3,8 @@
 *.gd text eol=lf
 *.md text eol=lf
 *.yml text eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.import text eol=lf
+*.gdshader text eol=lf

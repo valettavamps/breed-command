@@ -108,6 +108,11 @@ jobs:
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite AC9 --master-seed 20261123'
 
+      - name: Import art
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --import'
+
       - name: M3-1 barracks screenshots
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         shell: bash

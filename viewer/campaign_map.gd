@@ -1,21 +1,29 @@
 extends Node2D
-## Map and today's six assignments. Reads the reference board the harness
-## wrote, and the location controller for the flag colour only.
+## Campaign map with production terrain, markers, and faction flags.
 
 const Board = preload("res://scripts/campaign_board.gd")
 const BalanceData = preload("res://scripts/balance_data.gd")
 const GameClock = preload("res://scripts/game_clock.gd")
 const Civil = preload("res://scripts/civil_time.gd")
+const ArtLib = preload("res://viewer/art_lib.gd")
+const Palette = preload("res://viewer/placeholder_art.gd")
+const ART = Palette.ART
 
 var board: Dictionary = {}
 var locations: Array = []
 var scenarios: Dictionary = {}
 var data
+var art
 var out_path := ""
 
 
 func _ready() -> void:
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_read_args()
+	art = ArtLib.new()
+	if not art.load_all():
+		get_tree().quit(1)
+		return
 	data = BalanceData.create()
 	if data == null:
 		push_error("campaign data failed")
@@ -88,63 +96,65 @@ func _draw() -> void:
 	var rect := get_viewport().get_visible_rect()
 	var w := rect.size.x
 	var h := rect.size.y
-	draw_rect(Rect2(0, 0, w, h), Color(0.93, 0.89, 0.78))
-	draw_string(font, Vector2(28, 40), "General Hawthorne's assignments", HORIZONTAL_ALIGNMENT_LEFT, w - 56, 28, Color(0.15, 0.12, 0.08))
+	art.draw_texture_rect(self, "map/map_campaign_base_00.png", Rect2(0, 0, w, h))
+	art.draw_paper(self, Rect2(16, 12, 520, 78))
+	draw_string(font, Vector2(28, 42), "General Hawthorne's assignments", HORIZONTAL_ALIGNMENT_LEFT, 500, 24, ART["ink"])
 	var sub := "LOC-QA-SCOPE-0001    day %s    starter lieutenants" % str(int(board.get("day_index", 0)))
-	draw_string(font, Vector2(28, 72), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 56, 18, Color(0.3, 0.25, 0.18))
-	_draw_map(font, 28, 96, w * 0.46, h - 120)
-	_draw_board(font, w * 0.5, 96, w * 0.47, h - 120)
+	draw_string(font, Vector2(28, 72), sub, HORIZONTAL_ALIGNMENT_LEFT, 500, 16, ART["muted"])
+	art.draw_named(self, "hawthorne", Rect2(16, 96, 96, 120))
+	art.draw_icon(self, art.icon_rel("menu", "campaign_map"), Vector2(130, 118), 32)
+	_draw_pins(font)
+	_draw_board(font, w * 0.68, 16, w * 0.30, h - 32)
 
 
-func _draw_map(font: Font, x: float, y: float, w: float, h: float) -> void:
-	draw_string(font, Vector2(x, y), "Campaign map", HORIZONTAL_ALIGNMENT_LEFT, w, 20, Color(0.15, 0.12, 0.08))
-	var cols := 2
-	var card_w := (w - 16) / float(cols)
-	var card_h := 78.0
+func _draw_pins(font: Font) -> void:
 	for i in locations.size():
 		var loc: Dictionary = locations[i]
-		var col := i % cols
-		var row := int(float(i) / float(cols))
-		var cx := x + float(col) * card_w
-		var cy := y + 16 + float(row) * (card_h + 8)
-		var flag := Color(0.55, 0.18, 0.16)
-		if controller_of(loc) == "blues":
-			flag = Color(0.16, 0.28, 0.55)
-		draw_rect(Rect2(cx, cy, card_w - 10, card_h), flag)
-		var on_board := _on_board(str(loc["id"]))
-		if on_board:
-			draw_rect(Rect2(cx + 4, cy + 4, card_w - 18, card_h - 8), Color(0.96, 0.93, 0.84))
-		var ink := Color(0.96, 0.93, 0.84)
-		if on_board:
-			ink = Color(0.15, 0.12, 0.08)
-		draw_string(font, Vector2(cx + 10, cy + 24), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, card_w - 24, 16, ink)
+		var id := str(loc["id"])
+		var pin: Vector2 = art.MAP_PINS.get(id, Vector2(200 + i * 40, 360))
+		var marker: String = art.marker_rel(str(loc["terrain"]), bool(loc["fort"]))
+		var msz: Vector2 = art.size_of(marker)
+		art.draw_texture_rect(self, marker, Rect2(pin.x - msz.x * 0.22, pin.y - msz.y * 0.22, msz.x * 0.44, msz.y * 0.44))
+		var flag: String = art.flag_rel(controller_of(loc))
+		var fsz: Vector2 = art.size_of(flag)
+		# Flag pivot is the bottom of the pole.
+		art.draw_texture_rect(self, flag, Rect2(pin.x + 8, pin.y - fsz.y * 0.38, fsz.x * 0.38, fsz.y * 0.38))
+		var on_board := _on_board(id)
+		var ink: Color = ART["ink"]
+		art.draw_paper(self, Rect2(pin.x - 58, pin.y + 26, 124, 34))
+		draw_string(font, Vector2(pin.x - 54, pin.y + 40), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, 116, 12, ink)
 		var note := _terrain_name(str(loc["terrain"]))
 		if bool(loc["fort"]):
-			note += "  fort"
+			note += " fort"
 		if on_board:
-			note += "  today's order"
-		draw_string(font, Vector2(cx + 10, cy + 48), note, HORIZONTAL_ALIGNMENT_LEFT, card_w - 24, 14, ink)
+			note += " · today"
+		draw_string(font, Vector2(pin.x - 54, pin.y + 54), note, HORIZONTAL_ALIGNMENT_LEFT, 116, 11, ART["muted"])
+		art.draw_icon(self, art.icon_rel("terrain", str(loc["terrain"])), Vector2(pin.x - 66, pin.y + 4), 20)
 
 
-func _draw_board(font: Font, x: float, y: float, w: float, _h: float) -> void:
-	draw_string(font, Vector2(x, y), "Today's board", HORIZONTAL_ALIGNMENT_LEFT, w, 20, Color(0.15, 0.12, 0.08))
+func _draw_board(font: Font, x: float, y: float, w: float, h: float) -> void:
+	art.draw_paper(self, Rect2(x, y, w, h))
+	draw_string(font, Vector2(x + 12, y + 28), "Today's board", HORIZONTAL_ALIGNMENT_LEFT, w - 24, 20, ART["ink"])
 	var opts: Array = board.get("options", [])
 	for i in opts.size():
 		var opt: Dictionary = opts[i]
-		var cy := y + 16 + float(i) * 88
-		draw_rect(Rect2(x, cy, w - 8, 80), Color(0.98, 0.96, 0.9))
-		draw_rect(Rect2(x, cy, 8, 80), Color(0.16, 0.28, 0.55))
+		var cy := y + 44 + float(i) * 100
+		draw_rect(Rect2(x + 10, cy, w - 20, 92), Color(ART["panel"].r, ART["panel"].g, ART["panel"].b, 0.55))
+		draw_rect(Rect2(x + 10, cy, 8, 92), ART["blue"])
+		var rank_id := str(opt.get("rank", ""))
+		art.draw_icon(self, art.rank_icon_rel(rank_id), Vector2(x + 36, cy + 22), 24)
 		var title := "%s  %s" % [str(opt.get("location_name", "")), str(opt.get("type", "")).capitalize()]
-		draw_string(font, Vector2(x + 16, cy + 22), title, HORIZONTAL_ALIGNMENT_LEFT, w - 32, 16, Color(0.12, 0.1, 0.08))
-		var sub := "%s  %s points  wisdom x%s" % [_rank_name(str(opt.get("rank", ""))), str(opt.get("point_budget", "")), _hundredth(float(opt.get("wisdom_win_mult", 0)))]
+		draw_string(font, Vector2(x + 52, cy + 26), title, HORIZONTAL_ALIGNMENT_LEFT, w - 70, 15, ART["ink"])
+		var sub := "%s  %s points  wisdom x%s" % [_rank_name(rank_id), str(opt.get("point_budget", "")), _hundredth(float(opt.get("wisdom_win_mult", 0)))]
 		if str(opt.get("type", "")) == "scenario" and scenarios.has(str(opt.get("scenario_id", ""))):
 			var atk := int(scenarios[str(opt["scenario_id"])]["attacker"]["point_budget"])
 			sub = "%s  attacker %s" % [sub, str(atk)]
-		draw_string(font, Vector2(x + 16, cy + 44), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 32, 14, Color(0.28, 0.22, 0.14))
+		draw_string(font, Vector2(x + 24, cy + 52), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 40, 13, ART["muted"])
 		var brief := str(opt.get("brief", ""))
-		if brief.length() > 78:
-			brief = brief.substr(0, 75) + "..."
-		draw_string(font, Vector2(x + 16, cy + 66), brief, HORIZONTAL_ALIGNMENT_LEFT, w - 32, 14, Color(0.25, 0.22, 0.16))
+		if brief.length() > 62:
+			brief = brief.substr(0, 59) + "..."
+		draw_string(font, Vector2(x + 24, cy + 74), brief, HORIZONTAL_ALIGNMENT_LEFT, w - 40, 12, ART["ink"])
+		art.draw_icon(self, art.icon_rel("terrain", str(opt.get("terrain", "open_field"))), Vector2(x + w - 36, cy + 24), 24)
 
 
 func controller_of(loc: Dictionary) -> String:
