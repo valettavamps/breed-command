@@ -4,6 +4,7 @@ extends Node2D
 const ArtLib = preload("res://viewer/art_lib.gd")
 const Palette = preload("res://viewer/placeholder_art.gd")
 const ART = Palette.ART
+const Formations = preload("res://game/formation_layout.gd")
 
 var viewer
 
@@ -62,11 +63,11 @@ func _draw_slot_labels(art, font: Font, w: float, h: float, tick: Dictionary) ->
 		var n: int = row.size()
 		if n == 0:
 			continue
-		var top := 150.0
-		var bottom := h - 130.0
+		var top: float = Formations.viewer_field_top()
+		var bottom: float = Formations.viewer_field_bottom(h)
 		var reds: bool = viewer._is_reds(side)
 		if reds and not (viewer.replay or viewer.shot == "replay"):
-			top = 268.0
+			top = maxf(top, 268.0)
 		var slot_h := (bottom - top) / float(max(n, 1))
 		var state: Dictionary = tick.get("state", {}).get(side, {})
 		for i in n:

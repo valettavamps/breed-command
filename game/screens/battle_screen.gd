@@ -168,16 +168,12 @@ func _build_hud() -> void:
 
 
 func field_top() -> float:
-	if live_hud:
-		return 184.0
-	return 88.0
+	return Formations.play_field_top(live_hud)
 
 
 func field_bottom() -> float:
 	var h := get_viewport().get_visible_rect().size.y
-	if replay_hud:
-		return h - 156.0
-	return h - 72.0
+	return Formations.play_field_bottom(h, replay_hud)
 
 
 func _build_replay_bar() -> void:

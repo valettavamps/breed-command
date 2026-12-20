@@ -10,6 +10,16 @@ const DEPTH_MID_REAR := 0.28
 const DEPTH_MID := 0.52
 const DEPTH_FRONT_MID := 0.74
 const DEPTH_FRONT := 1.0
+# Feet Y bands. Open Field horizon sits near 35-38% of 720p; live Rally box ends at 176.
+const PLAY_LIVE_TOP := 312.0
+const PLAY_REPLAY_TOP := 300.0
+const PLAY_LIVE_BOTTOM_PAD := 88.0
+const PLAY_REPLAY_BOTTOM_PAD := 168.0
+const VIEW_TOP := 320.0
+const VIEW_BOTTOM_PAD := 136.0
+const HORIZON_Y := 276.0
+const RALLY_BOTTOM := 176.0
+const PLAY_SPRITE_H := 78.0
 
 
 static func formation_id(log: Dictionary, side: String) -> String:
@@ -31,6 +41,24 @@ static func formation_id(log: Dictionary, side: String) -> String:
 				if fid != "":
 					return fid
 	return "wide_line"
+
+
+static func play_field_top(live_hud: bool) -> float:
+	return PLAY_LIVE_TOP if live_hud else PLAY_REPLAY_TOP
+
+
+static func play_field_bottom(height: float, replay_hud: bool) -> float:
+	if replay_hud:
+		return height - PLAY_REPLAY_BOTTOM_PAD
+	return height - PLAY_LIVE_BOTTOM_PAD
+
+
+static func viewer_field_top() -> float:
+	return VIEW_TOP
+
+
+static func viewer_field_bottom(height: float) -> float:
+	return height - VIEW_BOTTOM_PAD
 
 
 static func battle_seed(log: Dictionary, entry: Dictionary = {}) -> int:

@@ -279,8 +279,8 @@ func _sync_side(side: String, row: Array, gap: float, w: float, h: float, tick: 
 	var n: int = row.size()
 	if n == 0:
 		return
-	var top := 150.0
-	var bottom := h - 130.0
+	var top: float = Formations.viewer_field_top()
+	var bottom: float = Formations.viewer_field_bottom(h)
 	var state: Dictionary = tick.get("state", {}).get(side, {})
 	var routed := _side_routed(side, tick)
 	var front_x := (w - gap) * 0.5
