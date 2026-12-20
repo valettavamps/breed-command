@@ -44,6 +44,7 @@ func _ready() -> void:
 	name_edit = LineEdit.new()
 	name_edit.text = str(Game.session.heraldry.get("house", Game.session.house))
 	name_edit.focus_mode = Control.FOCUS_ALL
+	name_edit.gui_input.connect(_on_name_gui)
 	root.add_child(name_edit)
 	root.add_child(UI.label_line("Primary colour", 16))
 	root.add_child(_choice_row(COLORS, "primary"))
@@ -64,8 +65,33 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		if name_edit != null and name_edit.has_focus():
+			name_edit.release_focus()
+			if first_btn != null:
+				UI.grab(first_btn)
+			get_viewport().set_input_as_handled()
+			return
 		Game.goto("barracks")
 		get_viewport().set_input_as_handled()
+
+
+func _on_name_gui(event: InputEvent) -> void:
+	if name_edit == null:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		name_edit.release_focus()
+		if first_btn != null:
+			UI.grab(first_btn)
+		name_edit.accept_event()
+		return
+	if event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up"):
+		var next := name_edit.find_next_valid_focus() if event.is_action_pressed("ui_down") else name_edit.find_prev_valid_focus()
+		name_edit.release_focus()
+		if next != null:
+			next.grab_focus()
+		elif first_btn != null:
+			first_btn.grab_focus()
+		name_edit.accept_event()
 
 
 func _choice_row(options: Array, key: String) -> HBoxContainer:

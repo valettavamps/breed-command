@@ -8,6 +8,7 @@ const Civil = preload("res://scripts/civil_time.gd")
 const ArtLib = preload("res://viewer/art_lib.gd")
 const Palette = preload("res://viewer/placeholder_art.gd")
 const ART = Palette.ART
+const MapLabels = preload("res://game/map_labels.gd")
 
 var board: Dictionary = {}
 var locations: Array = []
@@ -15,18 +16,8 @@ var scenarios: Dictionary = {}
 var data
 var art
 var out_path := ""
-const LABEL_NUDGE := {
-	"ashford_crossroads": Vector2(-86, 40),
-	"fort_corwen": Vector2(36, -78),
-	"harrow_wood": Vector2(-170, 36),
-	"kestrel_ridge": Vector2(-86, 40),
-	"blackwater_ford": Vector2(-176, 42),
-	"millbrook_bridge": Vector2(-176, -70),
-	"saint_aubin_redoubt": Vector2(34, 42),
-	"greyfriars_heights": Vector2(-86, 40),
-	"the_thornwood": Vector2(28, -70),
-	"castle_varne": Vector2(-86, 40),
-}
+var label_rows: Array = []
+var check_labels := false
 
 
 func _ready() -> void:
@@ -45,6 +36,20 @@ func _ready() -> void:
 	scenarios = data.parsed["scenarios"]["scenarios"]
 	board = _load_or_build(data)
 	queue_redraw()
+	if check_labels:
+		_layout_labels()
+		var plates: Array = MapLabels.plates_of(label_rows)
+		var overlaps: int = MapLabels.overlap_count(plates)
+		var rect := get_viewport().get_visible_rect()
+		var board := Rect2(rect.size.x * 0.68 - 8.0, 8.0, rect.size.x * 0.32 + 8.0, rect.size.y - 16.0)
+		var blocked := 0
+		for plate in plates:
+			if (plate as Rect2).intersects(board):
+				blocked += 1
+		var pin_hits: int = MapLabels.pin_overlap_count(label_rows, 22.0)
+		print("MAP_LABELS viewer plates=", plates.size(), " overlaps=", overlaps, " blocked=", blocked, " pin_hits=", pin_hits)
+		get_tree().quit(0 if overlaps == 0 and blocked == 0 and pin_hits == 0 and plates.size() >= 10 else 1)
+		return
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save()
@@ -58,6 +63,10 @@ func _read_args() -> void:
 	var i := 0
 	while i < args.size():
 		var a := str(args[i])
+		if a == "--check-labels":
+			check_labels = true
+			i += 1
+			continue
 		if i + 1 < args.size() and a == "--out":
 			out_path = str(args[i + 1])
 		i += 2
@@ -116,7 +125,29 @@ func _draw() -> void:
 	_draw_board(font, w * 0.68, 16, w * 0.30, h - 32)
 
 
+func _layout_labels() -> void:
+	var rect := get_viewport().get_visible_rect()
+	var w := rect.size.x
+	var h := rect.size.y
+	var pins: Array = []
+	for i in locations.size():
+		var loc: Dictionary = locations[i]
+		var id := str(loc["id"])
+		var pin: Vector2 = art.MAP_PINS.get(id, Vector2(200 + i * 40, 360))
+		pins.append({"id": id, "name": str(loc["name"]), "at": pin})
+	var board := Rect2(w * 0.68 - 8.0, 8.0, w * 0.32 + 8.0, h - 16.0)
+	var header := Rect2(8.0, 8.0, 536.0, 220.0)
+	var bounds := Rect2(8.0, 8.0, w * 0.68 - 20.0, h - 16.0)
+	label_rows = MapLabels.layout(pins, bounds, [board, header], 120.0, 168.0, 40.0, 12, 32.0)
+
+
+func plate_rects() -> Array:
+	_layout_labels()
+	return MapLabels.plates_of(label_rows)
+
+
 func _draw_pins(font: Font) -> void:
+	_layout_labels()
 	for i in locations.size():
 		var loc: Dictionary = locations[i]
 		var id := str(loc["id"])
@@ -128,18 +159,24 @@ func _draw_pins(font: Font) -> void:
 		var fsz: Vector2 = art.size_of(flag)
 		# Flag pivot is the bottom of the pole.
 		art.draw_texture_rect(self, flag, Rect2(pin.x + 18, pin.y - fsz.y * 0.42, fsz.x * 0.32, fsz.y * 0.32))
+		art.draw_icon(self, art.icon_rel("terrain", str(loc["terrain"])), Vector2(pin.x - 28, pin.y - 8), 18)
+	for i in locations.size():
+		var loc: Dictionary = locations[i]
+		var id := str(loc["id"])
+		var pin: Vector2 = art.MAP_PINS.get(id, Vector2(200 + i * 40, 360))
 		var on_board := _on_board(id)
 		var ink: Color = ART["ink"]
-		var nudge: Vector2 = LABEL_NUDGE.get(id, Vector2(-78, 36))
-		art.draw_paper(self, Rect2(pin.x + nudge.x, pin.y + nudge.y, 168, 40))
-		draw_string(font, Vector2(pin.x + nudge.x + 4, pin.y + nudge.y + 16), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, 160, 12, ink)
+		var plate := Rect2(pin.x - 84.0, pin.y + 16.0, 168.0, 40.0)
+		if i < label_rows.size():
+			plate = label_rows[i].get("plate", plate)
+		art.draw_paper(self, plate)
+		draw_string(font, Vector2(plate.position.x + 4, plate.position.y + 16), str(loc["name"]), HORIZONTAL_ALIGNMENT_LEFT, plate.size.x - 8.0, 12, ink)
 		var note := _terrain_name(str(loc["terrain"]))
 		if bool(loc["fort"]):
 			note += " fort"
 		if on_board:
 			note += " · today"
-		draw_string(font, Vector2(pin.x + nudge.x + 4, pin.y + nudge.y + 32), note, HORIZONTAL_ALIGNMENT_LEFT, 160, 11, ART["muted"])
-		art.draw_icon(self, art.icon_rel("terrain", str(loc["terrain"])), Vector2(pin.x - 28, pin.y - 8), 18)
+		draw_string(font, Vector2(plate.position.x + 4, plate.position.y + 32), note, HORIZONTAL_ALIGNMENT_LEFT, plate.size.x - 8.0, 11, ART["muted"])
 
 
 func _draw_board(font: Font, x: float, y: float, w: float, h: float) -> void:

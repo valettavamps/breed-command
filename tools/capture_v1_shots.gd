@@ -39,7 +39,7 @@ func _run() -> void:
 	Game.session.open_assignments()
 	await _shot_goto("campaign", "campaign_map.png")
 	Game.selected_officer = str(Game.session.living_ids()[0])
-	Game.session.set_army(Game.selected_officer, Game.session.suggest_army(Game.selected_officer), str(Game.data.stance_ids[0]))
+	Game.session.set_army(Game.selected_officer, {"infantry": "abcde".length(), "cavalry": 1, "cannon": 1}, str(Game.data.stance_ids[0]))
 	var opened: Dictionary = Game.session.open_assignments()
 	var rank := str(Game.session.living(Game.selected_officer).get("rank_id", ""))
 	for row in opened.get("options", []):

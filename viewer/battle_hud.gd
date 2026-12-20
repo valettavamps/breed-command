@@ -62,22 +62,21 @@ func _draw_slot_labels(art, font: Font, w: float, h: float, tick: Dictionary) ->
 		var n: int = row.size()
 		if n == 0:
 			continue
-		var cols := 2
-		var rows := int(ceil(float(n) / float(cols)))
 		var top := 150.0
 		var bottom := h - 130.0
-		var slot_h := (bottom - top) / float(max(rows, 1))
-		var state: Dictionary = tick.get("state", {}).get(side, {})
 		var reds: bool = viewer._is_reds(side)
+		if reds and not (viewer.replay or viewer.shot == "replay"):
+			top = 268.0
+		var slot_h := (bottom - top) / float(max(n, 1))
+		var state: Dictionary = tick.get("state", {}).get(side, {})
 		for i in n:
 			var unit := str((row[i] as Dictionary).get("unit", ""))
 			var frac: float = viewer._frac(side, unit, state)
-			var row_i := int(i / cols)
-			var y := top + float(row_i) * slot_h + slot_h - 8.0
+			var y := top + float(i) * slot_h + slot_h - 8.0
 			var rel: String = art.icon_rel("unit", unit)
-			var x := 28.0 + float(i % cols) * 36.0
+			var x := 28.0
 			if reds:
-				x = w - 28.0 - float(i % cols) * 36.0
+				x = w - 36.0
 			art.draw_icon(self, rel, Vector2(x, y - 18.0), 22)
 			var label := "%s" % str(int(round(frac * 100.0)))
 			var lx := x + 12.0
