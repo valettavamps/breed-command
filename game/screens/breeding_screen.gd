@@ -90,7 +90,7 @@ func _fill_preview() -> void:
 	preview_box.add_child(portraits)
 	portraits.add_child(_portrait_card("Parent A", left))
 	portraits.add_child(_portrait_card("Parent B", right))
-	portraits.add_child(_portrait_card("Child / Preview", left))
+	portraits.add_child(_portrait_card("Child / Preview", left, "Offspring preview"))
 	var view: Dictionary = Game.session.preview_pair(Game.breed_left, Game.breed_right)
 	var marks: Array = Game.data.parsed["breeding"]["preview"]["show_percentiles"]
 	var head := "Attribute"
@@ -145,7 +145,7 @@ func _fill_preview() -> void:
 		skills.add_child(cell)
 
 
-func _portrait_card(caption: String, who: Dictionary) -> Control:
+func _portrait_card(caption: String, who: Dictionary, under := "") -> Control:
 	var col := VBoxContainer.new()
 	var cap := UI.label(caption, 14, ART["blue"])
 	cap.custom_minimum_size = Vector2(110, 20)
@@ -160,7 +160,10 @@ func _portrait_card(caption: String, who: Dictionary) -> Control:
 	pic.officer = who
 	pic.pedigree = ped
 	col.add_child(pic)
-	col.add_child(UI.label("%s  %s" % [Game.session.display_name(who), _rank_name(str(who.get("rank_id", "")))], 13))
+	var foot := under
+	if foot == "":
+		foot = "%s  %s" % [Game.session.display_name(who), _rank_name(str(who.get("rank_id", "")))]
+	col.add_child(UI.label(foot, 13))
 	return col
 
 

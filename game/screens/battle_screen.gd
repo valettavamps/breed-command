@@ -20,6 +20,8 @@ var slider: HSlider
 var speed_btn: Button
 var acc := 0.0
 var entry: Dictionary = {}
+var live_hud := false
+var replay_hud := false
 
 
 func _ready() -> void:
@@ -71,58 +73,100 @@ func _build_hud() -> void:
 	top.offset_left = 12
 	top.offset_right = -12
 	top.offset_top = 8
-	top.offset_bottom = 78
+	top.offset_bottom = 70
 	add_child(top)
 	var col := VBoxContainer.new()
 	top.add_child(col)
 	var heading := "First viewing"
-	if Game.battle_replay or str(entry.get("viewing", "")) != "first":
+	replay_hud = Game.battle_replay or str(entry.get("viewing", "")) != "first"
+	if replay_hud:
 		heading = "Replay"
-	hud_title = UI.label("%s    %s" % [heading, Game.session.label_terrain(str(entry.get("terrain", "")))], 20)
+	hud_title = UI.label("%s    %s    House %s" % [heading, Game.session.label_terrain(str(entry.get("terrain", ""))), Game.session.house], 20)
 	col.add_child(hud_title)
 	col.add_child(UI.label("Blues vs Reds", 16, ART["blue"]))
 
-	var live: bool = (not Game.battle_replay) and str(entry.get("viewing", "")) == "first"
-	if live:
-		messenger_box = HBoxContainer.new()
-		messenger_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		messenger_box.offset_left = -420
-		messenger_box.offset_right = -16
-		messenger_box.offset_top = 88
-		messenger_box.offset_bottom = 280
+	live_hud = (not replay_hud) and str(entry.get("viewing", "")) == "first"
+	if live_hud:
+		messenger_box = PanelContainer.new()
+		var mstyle := StyleBoxFlat.new()
+		mstyle.bg_color = Color(ART["panel"].r, ART["panel"].g, ART["panel"].b, 0.94)
+		mstyle.border_color = Color(0.55, 0.42, 0.22)
+		mstyle.set_border_width_all(2)
+		mstyle.set_content_margin_all(8)
+		messenger_box.add_theme_stylebox_override("panel", mstyle)
+		messenger_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		messenger_box.offset_left = -300
+		messenger_box.offset_right = 300
+		messenger_box.offset_top = 76
+		messenger_box.offset_bottom = 168
 		add_child(messenger_box)
-		messenger_box.add_child(UI.framed_portrait(Game.art, "messenger", Vector2(110, 140)))
-		var mcol := VBoxContainer.new()
-		messenger_box.add_child(mcol)
+		var mrow := HBoxContainer.new()
+		mrow.add_theme_constant_override("separation", 10)
+		messenger_box.add_child(mrow)
+		mrow.add_child(UI.framed_portrait(Game.art, "messenger", Vector2(72, 84)))
 		messenger_btn = UI.button(Game.session.rally_label())
-		messenger_btn.custom_minimum_size = Vector2(280, 88)
+		messenger_btn.custom_minimum_size = Vector2(480, 72)
+		messenger_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		messenger_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var button: Dictionary = Game.session.messenger_button(Game.battle_index)
 		messenger_btn.disabled = not bool(button.get("enabled", false))
 		messenger_btn.pressed.connect(_send)
-		mcol.add_child(messenger_btn)
+		mrow.add_child(messenger_btn)
 
+	var overlay := PanelContainer.new()
+	var ostyle := StyleBoxFlat.new()
+	ostyle.bg_color = Color(ART["panel"].r, ART["panel"].g, ART["panel"].b, 0.94)
+	ostyle.border_color = Color(0.55, 0.42, 0.22)
+	ostyle.set_border_width_all(2)
+	ostyle.set_content_margin_all(8)
+	overlay.add_theme_stylebox_override("panel", ostyle)
+	overlay.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	overlay.offset_left = 12
+	overlay.offset_right = -12
+	if replay_hud:
+		overlay.offset_top = -148
+		overlay.offset_bottom = -96
+	else:
+		overlay.offset_top = -64
+		overlay.offset_bottom = -12
+	add_child(overlay)
 	stats = UI.label("", 14)
-	stats.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	stats.offset_left = 16
-	stats.offset_right = -16
-	stats.offset_top = -150
-	stats.offset_bottom = -96
-	add_child(stats)
+	overlay.add_child(stats)
 
-	if Game.battle_replay or str(entry.get("viewing", "")) != "first":
+	if replay_hud:
 		_build_replay_bar()
 
 
+func field_top() -> float:
+	if live_hud:
+		return 176.0
+	return 80.0
+
+
+func field_bottom() -> float:
+	var h := get_viewport().get_visible_rect().size.y
+	if replay_hud:
+		return h - 156.0
+	return h - 72.0
+
+
 func _build_replay_bar() -> void:
+	var plate := PanelContainer.new()
+	var pstyle := StyleBoxFlat.new()
+	pstyle.bg_color = Color(ART["panel"].r, ART["panel"].g, ART["panel"].b, 0.94)
+	pstyle.border_color = Color(0.55, 0.42, 0.22)
+	pstyle.set_border_width_all(2)
+	pstyle.set_content_margin_all(6)
+	plate.add_theme_stylebox_override("panel", pstyle)
+	plate.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	plate.offset_left = 12
+	plate.offset_right = -12
+	plate.offset_top = -88
+	plate.offset_bottom = -12
+	add_child(plate)
 	var bar := HBoxContainer.new()
-	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bar.offset_left = 12
-	bar.offset_right = -12
-	bar.offset_top = -84
-	bar.offset_bottom = -12
 	bar.add_theme_constant_override("separation", 8)
-	add_child(bar)
+	plate.add_child(bar)
 	var back := UI.button("Archive")
 	back.custom_minimum_size = Vector2(110, 44)
 	back.pressed.connect(func(): Game.goto("archive"))
@@ -289,7 +333,6 @@ class _Field extends Control:
 		var h := size.y
 		_draw_side("A", false, w, h, cur)
 		_draw_side("B", true, w, h, cur)
-		_draw_heraldry(w, h)
 
 	func _draw_side(side: String, reds: bool, w: float, h: float, tick: Dictionary) -> void:
 		var row: Array = viewer.slots.get(side, [])
@@ -298,8 +341,8 @@ class _Field extends Control:
 			return
 		var cols := 2
 		var rows := int(ceil(float(n) / float(cols)))
-		var top := 96.0
-		var bottom := h - 72.0
+		var top: float = viewer.field_top()
+		var bottom: float = viewer.field_bottom()
 		var slot_h := (bottom - top) / float(max(rows, 1))
 		var state: Dictionary = tick.get("state", {}).get(side, {})
 		for i in n:
@@ -312,7 +355,7 @@ class _Field extends Control:
 			var x := 90.0 + float(col) * 110.0
 			if reds:
 				x = w - 200.0 + float(col) * 110.0
-			var y := top + float(row_i) * slot_h + slot_h
+			var y := top + float(row_i) * slot_h + slot_h - 16.0
 			var unit := str(slot.get("unit", "infantry"))
 			var rel: String = Game.art.unit_frame_path(unit, "idle", 1)
 			var tex: Texture2D = Game.art.tex(rel)
@@ -330,12 +373,4 @@ class _Field extends Control:
 					modulate = Color(0.75, 0.82, 1.0, modulate.a)
 				draw_texture_rect(tex, Rect2(x - dw * 0.5, y - dh, dw, dh), false, modulate)
 			var label := "%d" % int(round(frac * 100.0))
-			draw_string(ThemeDB.fallback_font, Vector2(x - 10, y + 14), label, HORIZONTAL_ALIGNMENT_LEFT, 40, 12, ART["ink"])
-
-	func _draw_heraldry(w: float, h: float) -> void:
-		var primary: Color = Game.heraldry_color(str(Game.session.heraldry.get("primary", "navy")))
-		var secondary: Color = Game.heraldry_color(str(Game.session.heraldry.get("secondary", "gold")))
-		draw_rect(Rect2(16, 88, 36, 48), primary)
-		draw_rect(Rect2(34, 88, 18, 48), secondary)
-		draw_rect(Rect2(16, 88, 36, 48), Color(0.72, 0.56, 0.22), false, 2.0)
-		draw_string(ThemeDB.fallback_font, Vector2(58, 118), str(Game.session.house), HORIZONTAL_ALIGNMENT_LEFT, 180, 14, ART["ink"])
+			draw_string(ThemeDB.fallback_font, Vector2(x - 10, y + 12.0), label, HORIZONTAL_ALIGNMENT_LEFT, 40, 12, ART["ink"])
