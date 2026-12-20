@@ -50,6 +50,7 @@ func _ready() -> void:
 	vol.step = 0.05
 	vol.value = Settings.master_volume
 	vol.custom_minimum_size = Vector2(320, 24)
+	vol.focus_mode = Control.FOCUS_ALL
 	vol.value_changed.connect(func(v: float):
 		Settings.set_volume(v)
 		AudioBank.play_click()
@@ -63,3 +64,13 @@ func _ready() -> void:
 			Game.goto("title")
 	)
 	root.add_child(back)
+	UI.grab(full)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if Game.session != null and str(Game.session.scope_id) != "":
+			Game.goto("barracks")
+		else:
+			Game.goto("title")
+		get_viewport().set_input_as_handled()

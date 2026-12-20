@@ -6,6 +6,9 @@ const ART = Palette.ART
 
 var status: Label
 var opened: Dictionary = {}
+var board_list: VBoxContainer
+var map_view: Control
+var first_pin: Button
 
 
 func _ready() -> void:
@@ -22,21 +25,22 @@ func _ready() -> void:
 	var paper := UI.paper_panel(margin)
 	UI.full_rect(paper)
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 6)
 	paper.add_child(root)
 	UI.nav_bar(root, "campaign")
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	root.add_child(head)
-	head.add_child(UI.framed_portrait(Game.art, "hawthorne", Vector2(72, 90)))
+	head.add_child(UI.framed_portrait(Game.art, "hawthorne", Vector2(64, 80)))
 	var titles := VBoxContainer.new()
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(titles)
-	titles.add_child(UI.label("General Hawthorne's assignments", 22))
-	titles.add_child(UI.label("Day %s    battles left %s    House %s" % [
+	titles.add_child(UI.label_line("General Hawthorne's assignments", 22))
+	titles.add_child(UI.label_line("Day %s    battles left %s    House %s" % [
 		str(Game.session.clock.day_index()), str(Game.session.remaining_ranked()), Game.session.house
 	], 16, ART["muted"]))
 	var officer := OptionButton.new()
+	officer.focus_mode = Control.FOCUS_ALL
 	var ids: Array = Game.session.living_ids()
 	for i in ids.size():
 		officer.add_item(Game.session.display_name(Game.session.living(str(ids[i]))), i)
@@ -53,38 +57,31 @@ func _ready() -> void:
 	root.add_child(body)
 	body.add_child(_map_panel())
 	body.add_child(_board_panel())
-	status = UI.label("", 16, ART["blue"])
+	status = UI.label_line("", 16, ART["blue"])
 	root.add_child(status)
-	var nxt := UI.button("Next day")
-	nxt.pressed.connect(func(): Game.next_day())
-	root.add_child(nxt)
+	if first_pin != null:
+		UI.grab(first_pin)
+	else:
+		UI.grab(officer)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		Game.goto("barracks")
+		get_viewport().set_input_as_handled()
 
 
 func _map_panel() -> Control:
 	var panel := UI.paper_panel(self)
-	# paper_panel already added to self; reparent into layout by returning it after detaching.
 	remove_child(panel)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_stretch_ratio = 1.2
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	list.add_child(UI.label("Locations", 18))
-	var places: Array = Game.data.parsed["campaign"]["locations"]
-	for loc in places:
-		var row: Dictionary = loc
-		var note := _terrain_name(str(row.get("terrain", "")))
-		if bool(row.get("fort", false)):
-			note += " fort"
-		if _on_board(str(row.get("id", ""))):
-			note += " · today"
-		var btn := UI.button("%s\n%s" % [str(row.get("name", "")), note])
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(0, 56)
-		list.add_child(btn)
+	panel.size_flags_stretch_ratio = 1.3
+	map_view = _MapPins.new()
+	map_view.screen = self
+	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_view.custom_minimum_size = Vector2(360, 280)
+	panel.add_child(map_view)
 	return panel
 
 
@@ -99,14 +96,43 @@ func _board_panel() -> Control:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
 	panel.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 8)
-	scroll.add_child(list)
-	list.add_child(UI.label("Today's board", 18))
-	for row in opened.get("options", []):
-		list.add_child(_card(row))
+	board_list = VBoxContainer.new()
+	board_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board_list.add_theme_constant_override("separation", 8)
+	scroll.add_child(board_list)
+	_fill_board()
 	return panel
+
+
+func select_location(loc_id: String) -> void:
+	if Game.selected_location == loc_id:
+		Game.selected_location = ""
+	else:
+		Game.selected_location = loc_id
+	_fill_board()
+	if map_view != null:
+		map_view.queue_redraw()
+	if Game.selected_location == "":
+		status.text = "Showing every assignment."
+	else:
+		status.text = "Assignments at %s" % _location_name(Game.selected_location)
+
+
+func _fill_board() -> void:
+	if board_list == null:
+		return
+	for child in board_list.get_children():
+		child.queue_free()
+	board_list.add_child(UI.label_line("Today's board", 18))
+	var shown := 0
+	for row in opened.get("options", []):
+		var opt: Dictionary = row
+		if Game.selected_location != "" and str(opt.get("location_id", "")) != Game.selected_location:
+			continue
+		board_list.add_child(_card(opt))
+		shown += 1
+	if shown == 0:
+		board_list.add_child(UI.label("No assignment at this location today.", 14, ART["muted"]))
 
 
 func _card(opt: Dictionary) -> Control:
@@ -116,7 +142,7 @@ func _card(opt: Dictionary) -> Control:
 	box.add_child(UI.label(title, 16))
 	var budget := int(opt.get("point_budget", 0))
 	var sub := "%s  %d points  wisdom x%s" % [_rank_name(rank_id), budget, Game.session.show_hundredth(float(opt.get("wisdom_win_mult", 0)))]
-	box.add_child(UI.label(sub, 13, ART["muted"]))
+	box.add_child(UI.label_line(sub, 13, ART["muted"]))
 	box.add_child(UI.label(str(opt.get("brief", "")), 13))
 	var take := UI.button("Take assignment")
 	if str(opt.get("status", "")) != "open":
@@ -142,6 +168,13 @@ func _on_board(loc_id: String) -> bool:
 	return false
 
 
+func _location_name(loc_id: String) -> String:
+	for loc in Game.data.parsed["campaign"]["locations"]:
+		if str((loc as Dictionary).get("id", "")) == loc_id:
+			return str((loc as Dictionary).get("name", loc_id))
+	return loc_id
+
+
 func _terrain_name(id: String) -> String:
 	var table: Dictionary = Game.data.parsed["terrain"]["terrain"]
 	if table.has(id) and table[id] is Dictionary:
@@ -154,3 +187,79 @@ func _rank_name(rank_id: String) -> String:
 		if str(row["id"]) == rank_id:
 			return str(row["name"])
 	return rank_id
+
+
+class _MapPins extends Control:
+	var screen
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		_build_pins()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			_place_pins()
+			queue_redraw()
+
+	func _build_pins() -> void:
+		for child in get_children():
+			child.queue_free()
+		var places: Array = Game.data.parsed["campaign"]["locations"]
+		for loc in places:
+			var row: Dictionary = loc
+			var id := str(row.get("id", ""))
+			var btn := Button.new()
+			btn.text = str(row.get("name", id))
+			btn.focus_mode = Control.FOCUS_ALL
+			btn.flat = true
+			btn.custom_minimum_size = Vector2(120, 28)
+			btn.pressed.connect(func(): screen.select_location(id))
+			add_child(btn)
+			if screen.first_pin == null:
+				screen.first_pin = btn
+		_place_pins()
+
+	func _place_pins() -> void:
+		var places: Array = Game.data.parsed["campaign"]["locations"]
+		var sx := size.x / 1280.0
+		var sy := size.y / 720.0
+		if sx <= 0.0:
+			sx = 1.0
+		if sy <= 0.0:
+			sy = 1.0
+		var i := 0
+		for loc in places:
+			if i >= get_child_count():
+				break
+			var id := str((loc as Dictionary).get("id", ""))
+			var pin: Vector2 = Game.art.MAP_PINS.get(id, Vector2(200 + i * 40, 360))
+			var btn: Button = get_child(i)
+			btn.position = Vector2(pin.x * sx - 60.0, pin.y * sy - 28.0)
+			i += 1
+
+	func _draw() -> void:
+		var tex: Texture2D = Game.art.tex("map/map_campaign_base_00.png")
+		if tex != null:
+			draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
+		var places: Array = Game.data.parsed["campaign"]["locations"]
+		var sx := size.x / 1280.0
+		var sy := size.y / 720.0
+		if sx <= 0.0:
+			sx = 1.0
+		if sy <= 0.0:
+			sy = 1.0
+		for i in places.size():
+			var loc: Dictionary = places[i]
+			var id := str(loc.get("id", ""))
+			var pin: Vector2 = Game.art.MAP_PINS.get(id, Vector2(200 + i * 40, 360))
+			var at := Vector2(pin.x * sx, pin.y * sy)
+			var selected: bool = Game.selected_location == id
+			var on_board: bool = screen._on_board(id)
+			var fill: Color = ART["blue"] if on_board else ART["muted"]
+			if selected:
+				fill = ART["red"]
+			draw_circle(at, 9.0, fill)
+			draw_circle(at, 9.0, Color(0.98, 0.96, 0.90), false, 2.0)
+			var plate := Rect2(at.x - 62.0, at.y - 34.0, 124.0, 22.0)
+			draw_rect(plate, Color(ART["panel"].r, ART["panel"].g, ART["panel"].b, 0.92))
+			draw_string(ThemeDB.fallback_font, Vector2(plate.position.x + 4.0, plate.position.y + 16.0), str(loc.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 116, 11, ART["ink"])

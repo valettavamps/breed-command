@@ -23,9 +23,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
 		args = _after_dash()
-	var flags: Dictionary = LaunchFlags.player_flags(args)
-	if str(flags.get("scope_id", "")) == "" and LaunchFlags.qa_enabled(args):
-		flags = LaunchFlags.parse_user_args(args)
+	# Viewer scenes are QA tools and parse --scope-id / --clock themselves.
+	var flags: Dictionary = LaunchFlags.parse_user_args(args)
 	_read_shot(args)
 	art = ArtLib.new()
 	if not art.load_all():

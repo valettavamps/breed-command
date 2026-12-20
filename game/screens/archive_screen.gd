@@ -50,3 +50,22 @@ func _ready() -> void:
 			Game.goto("battle")
 		)
 		list.add_child(btn)
+	var first := _first_focus(self)
+	if first != null:
+		UI.grab(first)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		Game.goto("barracks")
+		get_viewport().set_input_as_handled()
+
+
+func _first_focus(node: Node) -> Control:
+	if node is Button and not (node as Button).disabled:
+		return node
+	for child in node.get_children():
+		var found := _first_focus(child)
+		if found != null:
+			return found
+	return null

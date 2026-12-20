@@ -209,6 +209,9 @@ func known_carrier_lines(oid: String) -> Array:
 
 
 func use_clock(iso: String) -> void:
+	if not Civil.is_iso(iso):
+		print("CLOCK_REJECTED ", iso)
+		return
 	var unix := Civil.unix_from_iso(iso)
 	clock.set_synced(unix, unix)
 	var idx: int = clock.day_index()
