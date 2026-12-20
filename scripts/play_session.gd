@@ -22,6 +22,7 @@ var house := ""
 var last_skirmish: Dictionary = {}
 var assignments
 var archive: Array = []
+var heraldry: Dictionary = {}
 
 
 func _init(balance, breed, offs) -> void:
@@ -42,10 +43,24 @@ func new_game(scope: String, house_name: String) -> void:
 	day = AccountDay.empty(clock.day_index())
 	barracks = breeding.empty_barracks()
 	assignments = Board.new(data)
+	heraldry = default_heraldry(house_name)
+	archive = []
+	armies = {}
+	last_skirmish = {}
 	var made: Dictionary = breeding.starter_roster(scope, house_name)
 	for who in made["officers"]:
 		var admitted: Dictionary = breeding.admit(barracks, who)
 		barracks = admitted["barracks"]
+
+
+func default_heraldry(house_name: String) -> Dictionary:
+	return {
+		"house": house_name,
+		"primary": "navy",
+		"secondary": "gold",
+		"pattern": "per_pale",
+		"emblem": "lion",
+	}
 
 
 func document() -> Dictionary:
@@ -59,6 +74,7 @@ func document() -> Dictionary:
 		"armies": armies.duplicate(true),
 		"assignments": assignments.export_state(),
 		"archive": archive.duplicate(true),
+		"heraldry": heraldry.duplicate(true),
 	})
 
 
@@ -95,6 +111,13 @@ func apply_document(doc: Dictionary) -> bool:
 	archive = []
 	if doc.get("archive") is Array:
 		archive = _canon((doc["archive"] as Array).duplicate(true))
+	heraldry = default_heraldry(house)
+	if doc.get("heraldry") is Dictionary:
+		var incoming: Dictionary = _canon((doc["heraldry"] as Dictionary).duplicate(true))
+		for key in incoming.keys():
+			heraldry[key] = incoming[key]
+		if str(heraldry.get("house", "")) != "":
+			house = str(heraldry["house"])
 	return true
 
 
@@ -219,6 +242,8 @@ func take_assignment(oid: String, option_id: String) -> Dictionary:
 	day = ranked["day"]
 	archive.append({
 		"option_id": option_id,
+		"officer_id": oid,
+		"location_name": str(option.get("location_name", "")),
 		"viewing": "first",
 		"sent": false,
 		"live_tick": null,
@@ -229,6 +254,8 @@ func take_assignment(oid: String, option_id: String) -> Dictionary:
 		"winner": str(fought["result"].get("winner", "")),
 		"reason": str(fought["result"].get("reason", "")),
 		"ticks": int(fought["result"].get("ticks", 0)),
+		"log": fought.get("log", {}),
+		"day": int(day.get("day", clock.day_index())),
 	})
 	return {
 		"ok": true,
@@ -288,6 +315,7 @@ func send_messenger(index: int, tick: int) -> Dictionary:
 	entry["winner"] = str(fought["result"].get("winner", ""))
 	entry["reason"] = str(fought["result"].get("reason", ""))
 	entry["ticks"] = int(fought["result"].get("ticks", 0))
+	entry["log"] = fought.get("log", {})
 	archive[index] = entry
 	return {"ok": true, "button": messenger_button(index), "sent_in_log": _log_has_messenger(fought.get("log", {}))}
 
@@ -335,7 +363,7 @@ func _fight_ranked(oid: String, option: Dictionary) -> Dictionary:
 	var army_b: Dictionary = _battle_army(foe, foe_units, foe_stance, "Reds", _reserve(foe_units, budget), msg)
 	var fought: Dictionary = Resolver.new(data).resolve_battle(army_a, army_b, terrain, seed, null, true)
 	fought["result"]["side"] = "A"
-	return {"result": fought["result"], "seed": seed, "army_a": army_a, "army_b": army_b}
+	return {"result": fought["result"], "seed": seed, "army_a": army_a, "army_b": army_b, "log": fought.get("log", {})}
 
 
 func rank_budget(oid: String) -> int:
@@ -557,6 +585,61 @@ func _canon(node):
 			out.append(_canon(item))
 		return out
 	return node
+
+
+func army_slots(units: Dictionary) -> Array:
+	var slots: Array = []
+	var within := {}
+	for id in data.unit_ids:
+		within[id] = 0
+		var count := int(units.get(id, 0))
+		for _i in count:
+			slots.append({
+				"index": slots.size(),
+				"unit": id,
+				"type_index": int(within[id]),
+			})
+			within[id] = int(within[id]) + 1
+	return slots
+
+
+func ensure_battle_log(index: int) -> Dictionary:
+	if index < 0 or index >= archive.size():
+		return {}
+	var entry: Dictionary = archive[index]
+	if entry.get("log") is Dictionary and (entry["log"] as Dictionary).has("ticks"):
+		return entry["log"]
+	if not (entry.get("army_a") is Dictionary) or not (entry.get("army_b") is Dictionary):
+		return {}
+	var fought: Dictionary = Resolver.new(data).resolve_battle(entry["army_a"], entry["army_b"], str(entry.get("terrain", "")), int(entry.get("seed", 0)), null, true)
+	entry["log"] = fought.get("log", {})
+	archive[index] = entry
+	return entry["log"]
+
+
+func set_heraldry(fields: Dictionary) -> void:
+	for key in fields.keys():
+		heraldry[key] = fields[key]
+	if str(heraldry.get("house", "")) != "":
+		house = str(heraldry["house"])
+
+
+func advance_day() -> void:
+	var unix: int = clock.authoritative_unix()
+	var span := 86400
+	clock.set_offline(unix + span)
+	var idx: int = clock.day_index()
+	day = AccountDay.empty(idx)
+	assignments = Board.new(data)
+
+
+func sync_system_clock() -> void:
+	var unix := int(Time.get_unix_time_from_system())
+	clock.set_offline(unix)
+	var idx: int = clock.day_index()
+	if int(day.get("day", idx)) != idx:
+		day = AccountDay.empty(idx)
+		assignments = Board.new(data)
 
 
 func pad_living(target: int) -> int:

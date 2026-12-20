@@ -26,7 +26,9 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
 		args = _after_dash()
-	var flags: Dictionary = LaunchFlags.parse_user_args(args)
+	var flags: Dictionary = LaunchFlags.player_flags(args)
+	if str(flags.get("scope_id", "")) == "" and LaunchFlags.qa_enabled(args):
+		flags = LaunchFlags.parse_user_args(args)
 	_read_shot(args)
 	art = ArtLib.new()
 	if not art.load_all():
@@ -200,9 +202,10 @@ func _roster(font: Font, w: float) -> void:
 		y += 108.0
 	if phase == "assignment" and watched >= 0:
 		var entry: Dictionary = session.archive[watched]
-		art.draw_icon(self, art.icon_rel("terrain", str(entry.get("terrain", "open_field"))), Vector2(48, y + 20), 28)
+		art.draw_paper(self, Rect2(28, y, w * 0.7, 48))
+		art.draw_icon(self, art.icon_rel("terrain", str(entry.get("terrain", "open_field"))), Vector2(48, y + 24), 28)
 		var where: String = session.label_terrain(str(entry.get("terrain", "")))
-		_text(font, 68, y + 26, "%s fought on %s" % [session.display_name(session.living(focus)), where], 18, ART["ink"], w)
+		_text(font, 68, y + 30, "%s fought on %s" % [session.display_name(session.living(focus)), where], 18, ART["ink"], w)
 
 
 func _battle(font: Font, w: float, h: float) -> void:
@@ -230,8 +233,11 @@ func _battle(font: Font, w: float, h: float) -> void:
 		str(int(entry.get("ticks", 0))),
 	]
 	_text(font, 120, 160, line, 18, ART["blue"], w)
-	art.draw_named(self, "messenger", Rect2(w - 200, 124, 160, 200))
 	var button: Dictionary = session.messenger_button(watched)
+	if bool(button.get("visible", false)):
+		draw_rect(Rect2(w - 208, 116, 176, 216), Color(0.93, 0.89, 0.78))
+		draw_rect(Rect2(w - 208, 116, 176, 216), Color(0.72, 0.56, 0.22), false, 3.0)
+		art.draw_named(self, "messenger", Rect2(w - 200, 124, 160, 200))
 	if bool(button.get("visible", false)):
 		var fill: Color = ART["red"]
 		var ink: Color = ART["panel"]

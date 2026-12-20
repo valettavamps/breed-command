@@ -78,10 +78,47 @@ jobs:
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/balance_sim.gd -- --suite ac7 --master-seed 20261122 --clock 2026-11-23T00:05:00Z --local-clock 2026-11-23T00:05:00Z --net-state synced'
 
+      - name: Main scene launch
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          "${GODOT_BIN}" --headless --path . --quit-after 2 --audio-driver Dummy >"${log}" 2>&1 || true
+          cat "${log}"
+          if grep -q "no main scene defined" "${log}"; then
+            echo "main scene missing"
+            exit 1
+          fi
+          if grep -q "SCRIPT ERROR" "${log}"; then
+            echo "script error on launch"
+            exit 1
+          fi
+
       - name: M3-1 barracks smoke
         if: ${{ !cancelled() }}
         shell: bash
         run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/play_smoke.gd'
+
+      - name: On-disk save
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/save_disk_test.gd'
+
+      - name: AC-8 public flags ignored
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/public_flags_test.gd'
+
+      - name: AC-10 basic audio
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --audio-driver Dummy --quit-after 1 --script res://tools/ac10_audio_test.gd'
+
+      - name: Art manifest 130
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: '"${GODOT_BIN}" --headless --path . --quit-after 1 --script res://tools/art_manifest_check.gd'
 
       - name: CLK
         if: ${{ !cancelled() }}
